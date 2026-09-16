@@ -481,3 +481,71 @@ body {
 }
 
 .sortable-ghost { opacity: 0.4; background-color: #555; }
+
+
+/* スプラッシュ画面 */
+.splash-screen {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    background-color: var(--bg-dark);
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: opacity 0.5s ease, visibility 0.5s ease;
+}
+.splash-screen.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+.splash-title {
+    font-size: 2.5rem;
+    font-weight: 900;
+    margin-bottom: 20px;
+    text-align: center;
+    color: #fff;
+    text-shadow: 0 0 10px rgba(255, 82, 82, 0.8), 0 0 20px rgba(255, 82, 82, 0.5);
+    padding: 0 10px;
+}
+.splash-image-container {
+    width: 80%;
+    max-width: 400px;
+    aspect-ratio: 1 / 1;
+    margin-bottom: 30px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+.splash-image {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 10px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+}
+.splash-prompt {
+    font-size: 1.2rem;
+    color: #ccc;
+    font-weight: bold;
+    animation: splashBlink 1.5s infinite;
+}
+@keyframes splashBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+}
+
+@media (max-width: 480px) {
+    .splash-title {
+        font-size: 1.8rem;
+    }
+    .splash-image-container {
+        width: 90%;
+    }
+}
