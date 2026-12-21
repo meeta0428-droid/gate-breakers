@@ -416,7 +416,7 @@ export const cardEffects = {
             return {};
         }
     },
-    // キュウソネコカミ：能力値が0になるたび（現在値が0の能力値の数×3）ダメージ＋3、受けるダメージ（数×1）軽減。
+    // キュウソネコカミ：能力値が0になると、ダメージ＋3、受けるダメージ-1する（累積なし）。
     "キュウソネコカミ": {
         onAttack: (context) => {
             if (!context.player || !context.currentCombo) return {};
@@ -427,17 +427,17 @@ export const cardEffects = {
             // ダメージを与えるつもりのないカードには適用しない
             if (!hasDamageCard && context.totalDmg <= 0) return {};
 
-            const zeroCount = [
+            const hasZeroStat = [
                 context.player.stats.body, 
                 context.player.stats.int, 
                 context.player.stats.men
-            ].filter(s => s.currentVal === 0).length;
+            ].some(s => s.currentVal === 0);
             
-            if (zeroCount > 0 && !context._kyusoAttackApplied) {
-                const bonusDmg = zeroCount * 3;
+            if (hasZeroStat && !context._kyusoAttackApplied) {
+                const bonusDmg = 3;
                 context._kyusoAttackApplied = true;
                 if (context.logMsg) {
-                    context.logMsg(`【パッシブ】キュウソネコカミの効果！0になった能力値が${zeroCount}つあるため、ダメージ ＋${bonusDmg}！`, 'important');
+                    context.logMsg(`【パッシブ】キュウソネコカミの効果！能力値が0になっているため、ダメージ ＋${bonusDmg}！`, 'important');
                 }
                 return { totalDmg: context.totalDmg + bonusDmg, _kyusoAttackApplied: true };
             }
@@ -445,18 +445,18 @@ export const cardEffects = {
         },
         onBeforeDamageTaken: (context) => {
             if (!context.player || context.pendingDamage <= 0) return {};
-            const zeroCount = [
+            const hasZeroStat = [
                 context.player.stats.body, 
                 context.player.stats.int, 
                 context.player.stats.men
-            ].filter(s => s.currentVal === 0).length;
+            ].some(s => s.currentVal === 0);
             
-            if (zeroCount > 0 && !context._kyusoDefendApplied) {
-                const reduceVal = zeroCount * 1;
+            if (hasZeroStat && !context._kyusoDefendApplied) {
+                const reduceVal = 1;
                 context._kyusoDefendApplied = true;
                 const finalDamage = Math.max(0, context.pendingDamage - reduceVal);
                 if (context.logMsg) {
-                    context.logMsg(`【パッシブ】キュウソネコカミの効果！0になった能力値が${zeroCount}つあるため、ダメージを ${reduceVal} 点軽減！`);
+                    context.logMsg(`【パッシブ】キュウソネコカミの効果！能力値が0になっているため、受けるダメージを ${reduceVal} 点軽減！`);
                 }
                 return { pendingDamage: finalDamage, _kyusoDefendApplied: true };
             }
