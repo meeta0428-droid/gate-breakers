@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=428';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=429';
 
 let cardPool = [];
 let player = null;
@@ -327,6 +327,11 @@ async function init() {
                         skippedCount++;
                         return;
                     }
+                }
+                // 同名カードは3枚まで
+                if (selectedCardsForDeck.filter(c => c.name === card.name).length >= 3) {
+                    skippedCount++;
+                    return;
                 }
                 
                 const hasBoosted = selectedCardsForDeck.some(c => c.name === '『ブーステッド』');
@@ -779,6 +784,12 @@ function renderCardPool() {
                     return;
                 }
             }
+
+            // 同名カードは3枚まで
+            if (selectedCardsForDeck.filter(c => c.name === card.name).length >= 3) {
+                alert(`「${card.name}」はデッキに3枚までしか入れられません。`);
+                return;
+            }
             
             // 「ブーステッド」選択時の特別ルール
             const hasBoosted = selectedCardsForDeck.some(c => c.name === '『ブーステッド』');
@@ -1046,6 +1057,7 @@ function setupEvents() {
                 // デッキのパース
                 const newDeck = [];
                 const notFound = [];
+                const overLimitSkipped = [];
                 const dLines = normalizedText.split(/\r\n|\r|\n/);
                 let inDeckSection = false;
                 
@@ -1065,7 +1077,12 @@ function setupEvents() {
                             const cardName = cardMatch[1].trim();
                             const cardData = cardPool.find(c => c.name === cardName);
                             if (cardData) {
-                                newDeck.push({ ...cardData });
+                                // 同名カードは3枚まで
+                                if (newDeck.filter(c => c.name === cardData.name).length >= 3) {
+                                    overLimitSkipped.push(cardName);
+                                } else {
+                                    newDeck.push({ ...cardData });
+                                }
                             } else {
                                 notFound.push(cardName);
                             }
@@ -1106,6 +1123,9 @@ function setupEvents() {
                     textArea.value = '';
                     
                     let msg = 'デッキの構築に成功しました！（' + newDeck.length + '枚のカードを読み込みました）';
+                    if (overLimitSkipped.length > 0) {
+                        msg += '\n\n⚠ 同名カード3枚上限のため、以下は除外されました:\n' + [...new Set(overLimitSkipped)].join('\n');
+                    }
                     if (notFound.length > 0) {
                         msg += '\n\n⚠ 以下のカードは見つかりませんでした:\n' + notFound.join('\n');
                     }
@@ -1147,6 +1167,19 @@ function setupEvents() {
         const currentCost = selectedCardsForDeck.reduce((sum, c) => sum + c.cost, 0);
         if (selectedCardsForDeck.length === 0) {
             alert('カードを選択してください！');
+            return;
+        }
+        
+        // 同名カード3枚制限のバリデーション
+        const cardCounts = {};
+        for (const c of selectedCardsForDeck) {
+            cardCounts[c.name] = (cardCounts[c.name] || 0) + 1;
+        }
+        const overLimitNames = Object.entries(cardCounts)
+            .filter(([, count]) => count > 3)
+            .map(([name, count]) => `${name} (${count}枚)`);
+        if (overLimitNames.length > 0) {
+            alert(`【制限】同名のカードはデッキに3枚までしか入れられません。\n以下のカードを減らしてください：\n${overLimitNames.join('\n')}`);
             return;
         }
         
