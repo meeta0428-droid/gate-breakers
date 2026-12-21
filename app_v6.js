@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=429';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=430';
 
 let cardPool = [];
 let player = null;
@@ -743,7 +743,12 @@ function renderCardPool() {
     }
     
     if (filterType !== 'all') {
-        displayPool = displayPool.filter(c => c.category.includes(filterType));
+        if (filterType === 'アクション') {
+            // 「リアクション」にも「アクション」が含まれるため除外する
+            displayPool = displayPool.filter(c => c.category.includes('アクション') && !c.category.includes('リアクション'));
+        } else {
+            displayPool = displayPool.filter(c => c.category.includes(filterType));
+        }
     }
 
     if (sortCost === 'asc') {
