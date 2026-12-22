@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=430';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=431';
 
 let cardPool = [];
 let player = null;
@@ -3708,30 +3708,24 @@ function setupEvents() {
                 }
 
                 if (passiveCard.name === 'ファミリア') {
-                    if (player.deck.mountain.length === 0 && player.deck.hand.length === 0) {
-                        alert('手札にも山札にもカードがありません。');
+                    if (player.deck.mountain.length === 0) {
+                        alert('山札にカードがありません。');
                         return;
                     }
                     window.dispatchEvent(new CustomEvent('requestRecoverCard', {
                         detail: {
                             title: "ファミリア：召喚ユニットを選択",
-                            desc: "手札・山札から「召喚」カードを1枚選んでください。",
+                            desc: "山札から「召喚」カードを1枚選んでください。（※召喚コストには計算されません）",
                             playerObj: player,
-                            source: 'hand_or_mountain',
-                            filterFunc: (c) => c.effect.includes('召喚'),
+                            source: 'mountain',
+                            filterFunc: (c) => c.category.includes('召喚') || c.effect.includes('召喚・攻') || c.effect.includes('召喚　攻') || c.effect.includes('召喚 攻'),
                             onSelect: (selectedCard) => {
-                                if (!canSummonCard(selectedCard, player)) {
-                                    // 召喚できなかった場合は元の場所に戻す処理が必要だが、簡略化のため手札に入れるか、元に戻すか
-                                    // キャンセルされた場合、すでにhand_or_mountainからspliceされている。
-                                    // 取り急ぎ手札に戻しておく
-                                    player.deck.hand.push(selectedCard);
-                                    alert('コスト超過のため召喚できませんでした。カードは手札に移動します。');
-                                    return;
-                                }
-                                const initStance = (selectedCard.effect.includes('攻撃行動を行わない') || selectedCard.name === 'セントリードローン') ? 'defend' : (selectedCard.effect.includes('このユニットは1ターンの間に攻撃と防御を1回ずつ行うことができる') ? 'both' : 'attack');
+                                const initStance = (selectedCard.effect.includes('攻撃行動を行わない') || selectedCard.name === 'セントリードローン') ? 'defend' : ((selectedCard.effect.includes('このユニットは1ターンの間に攻撃と防御を1回ずつ行うことができる') || selectedCard.effect.includes('このユニットは攻撃と防御を1回ずつ行うことができる')) ? 'both' : 'attack');
 
+                                // ファミリアで配置されたユニットは召喚コストに計算されない
                                 player.deck.summons.push({ card: selectedCard, stance: initStance, isFamiliar: true });
-                                logMsg(`【ファミリア】効果発動！手札または山札から「${selectedCard.name}」を永続召喚しました！`, 'important');
+                                player.deck.shuffle(player.deck.mountain);
+                                logMsg(`【ファミリア】効果発動！山札から「${selectedCard.name}」を永続召喚しました！（※召喚コスト計算外）`, 'important');
                             }
                         }
                     }));
@@ -4152,9 +4146,10 @@ function canSummonCard(card, player) {
     else if (statVal === intVal) statName = "最も高い能力値(知性)";
     else statName = "最も高い能力値(精神)";
 
-    // 既に場に出ている召喚ユニットのコスト合計
+    // 既に場に出ている召喚ユニットのコスト合計（ファミリア効果で配置されたユニットは除外）
     let currentSummonCost = 0;
     player.deck.summons.forEach(s => {
+        if (s.isFamiliar) return;
         currentSummonCost += s.card.cost;
     });
 
@@ -4721,7 +4716,7 @@ function updateUI() {
             sDiv.className = 'summon-card';
             sDiv.innerHTML = `
                 <div class="summon-card-header" style="cursor: pointer;">
-                    <span class="summon-card-name">${s.card.name}</span>
+                    <span class="summon-card-name">${s.isFamiliar ? '<span style="color:#bb86fc; font-size:0.7rem;">[ファミリア]</span> ' : ''}${s.card.name}</span>
                     <span class="summon-card-stats">攻${atk}/防${def} (耐久${durability})</span>
                 </div>
                 <div class="summon-controls">
