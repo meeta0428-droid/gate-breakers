@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=431';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=432';
 
 let cardPool = [];
 let player = null;
@@ -1244,16 +1244,24 @@ function setupEvents() {
         });
     }
 
-    // ドロー（手札上限まで引く）
-    els.btnDraw.addEventListener('click', () => {
+    // 手札補充（山札から手札上限まで引く）の共通処理
+    let pendingDrawAfterRecover = false;
+    const executeDrawToMax = (isAfterRecover = false) => {
         const drawAmount = Math.max(0, player.maxHandSize - player.deck.hand.length);
         if (drawAmount === 0) {
-            logMsg('手札はすでに上限まであります。');
-            return;
+            if (!isAfterRecover) {
+                logMsg('手札はすでに上限まであります。');
+                return;
+            }
+            logMsg('捨札回収により手札が上限に達したため、山札からの補充は完了しました。');
+        } else {
+            const drawn = player.deck.draw(drawAmount);
+            if (drawn > 0) {
+                logMsg(isAfterRecover ? `続けて山札から ${drawn} 枚ドローしました。` : `${drawn}枚ドローしました。`);
+            } else {
+                logMsg('山札がありません！リフレッシュを使用してください。', 'damage');
+            }
         }
-        const drawn = player.deck.draw(drawAmount);
-        if (drawn > 0) logMsg(`${drawn}枚ドローしました。`);
-        else logMsg('山札がありません！リフレッシュを使用してください。', 'damage');
         
         // 新ラウンド開始時に各ターン1回フラグをリセット
         player.deck.hasUsedCyomancer = false;
@@ -1261,6 +1269,64 @@ function setupEvents() {
         player._undeadUsed = false;
         
         updateUI();
+    };
+
+    // ドロー（手札上限まで引く：捨札がある場合は回収するか選択できる）
+    els.btnDraw.addEventListener('click', () => {
+        const drawAmount = Math.max(0, player.maxHandSize - player.deck.hand.length);
+        if (drawAmount === 0) {
+            logMsg('手札はすでに上限まであります。');
+            return;
+        }
+
+        const hasRideOnRecoverable = player.deck.passives.some(p => p.name === 'ライドオン' && !p.isDisabled)
+            && player.deck.summons.length > 0
+            && player.deck.void.some(c => c.cost <= 3);
+
+        // 捨札がない（回収対象がない）場合はそのまま山札から補充
+        if (player.deck.discard.length === 0 && !hasRideOnRecoverable) {
+            executeDrawToMax(false);
+            return;
+        }
+
+        // 捨札から回収するかしないかを選択するモーダルを表示
+        const overlay = document.createElement('div');
+        overlay.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.75); display:flex; justify-content:center; align-items:center; z-index:9999; padding:16px; box-sizing:border-box;';
+        const box = document.createElement('div');
+        box.style.cssText = 'background:#222; border:1px solid #555; border-radius:10px; padding:20px; text-align:center; width:100%; max-width:320px; box-shadow:0 4px 20px rgba(0,0,0,0.7);';
+        box.innerHTML = `
+            <div style="color:#ffff99; font-size:1.1rem; margin-bottom:10px; font-weight:bold;">手札補充</div>
+            <div style="color:#ddd; font-size:0.85rem; margin-bottom:16px; line-height:1.5;">
+                捨札からカードを回収しますか？<br>
+                <span style="color:#aaa; font-size:0.75rem;">（現在の手札: ${player.deck.hand.length} / ${player.maxHandSize}枚、捨札: ${player.deck.discard.length}枚）</span>
+            </div>
+            <button class="draw-opt-recover" style="display:block; width:100%; padding:12px; margin-bottom:10px; font-size:0.95rem; font-weight:bold; background:#1976d2; color:#fff; border:none; border-radius:6px; cursor:pointer;">捨札から回収する<br><span style="font-size:0.75rem; font-weight:normal; color:#e3f2fd;">（回収後に残りを山札から補充）</span></button>
+            <button class="draw-opt-deck" style="display:block; width:100%; padding:12px; margin-bottom:10px; font-size:0.95rem; font-weight:bold; background:#4caf50; color:#fff; border:none; border-radius:6px; cursor:pointer;">回収せず山札から補充する</button>
+            <button class="draw-opt-cancel" style="display:block; width:100%; padding:10px; font-size:0.85rem; background:#555; color:#ddd; border:none; border-radius:6px; cursor:pointer;">キャンセル</button>
+        `;
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+
+        const closeOverlay = () => {
+            if (overlay.parentNode) document.body.removeChild(overlay);
+        };
+
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) closeOverlay();
+        });
+        box.querySelector('.draw-opt-recover').addEventListener('click', () => {
+            closeOverlay();
+            pendingDrawAfterRecover = true;
+            openDiscardRecoveryModal();
+        });
+        box.querySelector('.draw-opt-deck').addEventListener('click', () => {
+            closeOverlay();
+            pendingDrawAfterRecover = false;
+            executeDrawToMax(false);
+        });
+        box.querySelector('.draw-opt-cancel').addEventListener('click', () => {
+            closeOverlay();
+        });
     });
     
     // 手動ダメージ補正UIの制御
@@ -3352,8 +3418,8 @@ function setupEvents() {
         }
     }
 
-    // 捨札回収モーダルを開く
-    els.btnDiscardView.addEventListener('click', () => {
+    // 捨札回収モーダルを開く共通関数
+    function openDiscardRecoveryModal() {
 
         // チェイスダウンの自動回収
         let autoRecovered = [];
@@ -3398,6 +3464,12 @@ function setupEvents() {
                 }));
             }
         }
+    }
+
+    // 捨札回収モーダルを開く
+    els.btnDiscardView.addEventListener('click', () => {
+        pendingDrawAfterRecover = false;
+        openDiscardRecoveryModal();
     });
 
     // 廃棄札確認（山札・手札へ戻す）を開く
@@ -3463,12 +3535,17 @@ function setupEvents() {
         
         // まず基本の回収分を画面に反映
         updateUI();
+
+        const shouldDrawAfter = pendingDrawAfterRecover;
+        pendingDrawAfterRecover = false;
         
         // パッシブ「武術家 / 鉄鋼獣身」のチェック (追加回収)
         const hasBujutsuka = player.deck.passives.some(p => (p.name === '武術家' || p.effect.includes('回収タイミングで肉体カテゴリーのコスト3以下')) && !p.isDisabled);
+        let openedBujutsuka = false;
         if (hasBujutsuka) {
             const validCards = player.deck.discard.filter(c => c.category.includes('肉体') && c.cost <= 3);
             if (validCards.length > 0) {
+                openedBujutsuka = true;
                 window.dispatchEvent(new CustomEvent('requestRecoverCard', {
                     detail: { 
                         playerObj: player,
@@ -3478,21 +3555,32 @@ function setupEvents() {
                         onSelect: (card) => {
                             player.deck.hand.push(card);
                             logMsg(`【パッシブ効果】追加回収発動！「${card.name}」を手札に戻しました！`, 'important');
-                            // updateUIは requestRecoverCard 側で自動的に呼ばれる
+                            // 手札補充からの遷移時は追加回収後に残りをドロー
+                            if (shouldDrawAfter) executeDrawToMax(true);
+                        },
+                        onSkip: () => {
+                            if (shouldDrawAfter) executeDrawToMax(true);
                         }
                     }
                 }));
             }
         }
+
+        // 手札補充から捨札回収へ遷移した場合、残りを山札から手札上限まで補充する
+        if (shouldDrawAfter && !openedBujutsuka) {
+            executeDrawToMax(true);
+        }
     });
     
     els.btnCloseDiscard.addEventListener('click', () => {
+        pendingDrawAfterRecover = false;
         els.discardModal.classList.add('hidden');
     });
     
     const btnCloseDiscardBottom = document.getElementById('btn-close-discard-bottom');
     if (btnCloseDiscardBottom) {
         btnCloseDiscardBottom.addEventListener('click', () => {
+            pendingDrawAfterRecover = false;
             els.discardModal.classList.add('hidden');
         });
     }
@@ -4534,8 +4622,10 @@ function canSummonCard(card, player) {
     });
 
     // --- 汎用回収イベント（捨札/廃棄札/手札選択） ---
+    let currentRecoverOnSkip = null;
     window.addEventListener('requestRecoverCard', (e) => {
-        const { filterFunc, title, desc, onSelect, playerObj, source } = e.detail;
+        const { filterFunc, title, desc, onSelect, onSkip, playerObj, source } = e.detail;
+        currentRecoverOnSkip = onSkip || null;
         let sourceArray;
         if (source === 'void') sourceArray = playerObj.deck.void;
         else if (source === 'hand') sourceArray = playerObj.deck.hand;
@@ -4605,6 +4695,7 @@ function canSummonCard(card, player) {
                         }
                     }
                     modal.classList.add('hidden');
+                    currentRecoverOnSkip = null;
                     if (onSelect) onSelect(card);
                     updateUI();
                 });
@@ -4616,6 +4707,11 @@ function canSummonCard(card, player) {
 
     document.getElementById('btn-close-select-discard')?.addEventListener('click', () => {
         document.getElementById('select-discard-modal').classList.add('hidden');
+        if (currentRecoverOnSkip) {
+            const skipCb = currentRecoverOnSkip;
+            currentRecoverOnSkip = null;
+            skipCb();
+        }
     });
 }
 
