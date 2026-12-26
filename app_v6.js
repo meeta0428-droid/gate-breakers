@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=433';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=434';
 
 let cardPool = [];
 let player = null;
@@ -1213,17 +1213,9 @@ function setupEvents() {
         player._boostedUsed = false;
         player._hasAttackedThisBattle = false;
         player._scrapRecycleCount = 0;
+        player._ninjaInitialDrawDone = false;
         
         logMsg('戦闘開始！パッシブカードは自動的に装備されました。', 'important');
-        
-        // 忍者パッシブの戦闘開始時効果（重複しない）
-        const hasNinja = player.deck.passives.some(p => p.name === '忍者' && !p.isDisabled);
-        if (hasNinja) {
-            const drawn = player.deck.draw(1);
-            if (drawn > 0) {
-                logMsg(`【忍者】の効果発動！戦闘開始時に山札から1枚引いた！`, 'important');
-            }
-        }
         
         updateUI();
     });
@@ -1263,6 +1255,18 @@ function setupEvents() {
             }
         }
         
+        // 忍者パッシブの戦闘開始時効果：初回手札補充後に追加で山札から1枚引く（重複しない）
+        if (!player._ninjaInitialDrawDone) {
+            player._ninjaInitialDrawDone = true;
+            const hasNinja = player.deck.passives.some(p => p.name === '忍者' && !p.isDisabled);
+            if (hasNinja) {
+                const extraDrawn = player.deck.draw(1);
+                if (extraDrawn > 0) {
+                    logMsg(`【忍者】の効果発動！戦闘開始時の追加効果で、山札からさらに1枚引いた！`, 'important');
+                }
+            }
+        }
+
         // 新ラウンド開始時に各ターン1回フラグをリセット
         player.deck.hasUsedCyomancer = false;
         player.deck.hasUsedKyoudousensen = false;
