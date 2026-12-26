@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=434';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=435';
 
 let cardPool = [];
 let player = null;
@@ -3181,11 +3181,44 @@ function setupEvents() {
         });
     }
 
-    // リフレッシュ
+    // リフレッシュ（実行前に「はい／いいえ」の確認モーダルを表示）
     els.btnRefresh.addEventListener('click', () => {
         if (player.deck.hasRefreshed) {
             logMsg('リフレッシュは既に使われています（1ゲーム1回のみ）', 'damage');
-        } else {
+            return;
+        }
+        if (player.deck.discard.length === 0) {
+            logMsg('捨札がないためリフレッシュできません。');
+            return;
+        }
+
+        const overlay = document.createElement('div');
+        overlay.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.75); display:flex; justify-content:center; align-items:center; z-index:9999; padding:16px; box-sizing:border-box;';
+        const box = document.createElement('div');
+        box.style.cssText = 'background:#222; border:1px solid #555; border-radius:10px; padding:20px; text-align:center; width:100%; max-width:320px; box-shadow:0 4px 20px rgba(0,0,0,0.7);';
+        box.innerHTML = `
+            <div style="color:#ffcc00; font-size:1.1rem; margin-bottom:10px; font-weight:bold;">リフレッシュの確認</div>
+            <div style="color:#ddd; font-size:0.85rem; margin-bottom:18px; line-height:1.5;">
+                リフレッシュを実行しますか？<br>
+                <span style="color:#aaa; font-size:0.75rem;">（捨札 ${player.deck.discard.length}枚 をシャッフルして山札に戻します。<br>※1ゲームに1回のみ使用できます）</span>
+            </div>
+            <div style="display:flex; gap:10px;">
+                <button class="refresh-opt-yes" style="flex:1; padding:12px; font-size:0.95rem; font-weight:bold; background:#1976d2; color:#fff; border:none; border-radius:6px; cursor:pointer;">はい</button>
+                <button class="refresh-opt-no" style="flex:1; padding:12px; font-size:0.95rem; font-weight:bold; background:#555; color:#ddd; border:none; border-radius:6px; cursor:pointer;">いいえ</button>
+            </div>
+        `;
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+
+        const closeOverlay = () => {
+            if (overlay.parentNode) document.body.removeChild(overlay);
+        };
+
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) closeOverlay();
+        });
+        box.querySelector('.refresh-opt-yes').addEventListener('click', () => {
+            closeOverlay();
             const success = player.deck.refresh();
             if (success) {
                 logMsg('【リフレッシュ発動】捨札をシャッフルして山札に戻しました！', 'important');
@@ -3193,7 +3226,10 @@ function setupEvents() {
             } else {
                 logMsg('捨札がないためリフレッシュできません。');
             }
-        }
+        });
+        box.querySelector('.refresh-opt-no').addEventListener('click', () => {
+            closeOverlay();
+        });
     });
 
     let recoveringCards = new Set();
