@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=436';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=437';
 
 let cardPool = [];
 let player = null;
@@ -2347,8 +2347,9 @@ function setupEvents() {
             const hasSuigetsu = player.deck.passives.some(p => p.name === '水月の構え' && !p.isDisabled);
             if (hasSuigetsu) {
                 const otherBodyPassives = player.deck.passives.filter(p => p.name !== '水月の構え' && p.category.includes('肉体・パッシブ') && !p.isDisabled).length;
-                if (otherBodyPassives >= 1) {
-                    passiveDefLog += `・【パッシブ】水月の構えの効果 (軽減 ${otherBodyPassives})<br>`;
+                const suigetsuBonus = Math.floor(otherBodyPassives / 2);
+                if (suigetsuBonus > 0) {
+                    passiveDefLog += `・【パッシブ】水月の構えの効果 (軽減 ${suigetsuBonus})<br>`;
                 }
             }
         }

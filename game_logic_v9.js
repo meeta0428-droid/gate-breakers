@@ -402,8 +402,9 @@ export function calculateDefenseFromCards(cards, player) {
         const hasSuigetsu = player.deck.passives.some(p => p.name === '水月の構え' && !p.isDisabled);
         if (hasSuigetsu) {
             const otherBodyPassives = player.deck.passives.filter(p => p.name !== '水月の構え' && p.category.includes('肉体・パッシブ') && !p.isDisabled).length;
-            if (otherBodyPassives >= 1) {
-                total += otherBodyPassives;
+            const suigetsuBonus = Math.floor(otherBodyPassives / 2);
+            if (suigetsuBonus > 0) {
+                total += suigetsuBonus;
             }
         }
     }
