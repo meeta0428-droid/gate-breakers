@@ -88,10 +88,12 @@ export const cardEffects = {
     "八面六臂": {
         onAttack: (context) => {
             let { totalDmg, logMsg, player, card } = context;
-            const otherBodyPassives = player.deck.passives.filter(p => p.name !== '八面六臂' && p.category.includes('肉体・パッシブ')).length;
-            if (otherBodyPassives >= 1) {
-                totalDmg += otherBodyPassives;
-                if (logMsg) logMsg(`・【パッシブ】${card.name}の効果！他の肉体パッシブが ${otherBodyPassives} 枚あるため、ダメージ＋${otherBodyPassives}！`);
+            if (totalDmg <= 0) return { totalDmg };
+            const otherBodyPassives = player.deck.passives.filter(p => p.name !== '八面六臂' && p.category.includes('肉体・パッシブ') && !p.isDisabled).length;
+            const bonusDmg = Math.floor(otherBodyPassives / 2);
+            if (bonusDmg > 0) {
+                totalDmg += bonusDmg;
+                if (logMsg) logMsg(`・【パッシブ】${card.name}の効果！他の肉体パッシブが ${otherBodyPassives} 枚あるため、ダメージ＋${bonusDmg}！`);
             }
             return { totalDmg };
         }
