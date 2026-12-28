@@ -1,4 +1,4 @@
-import { cardEffects } from "./card_effects_v5.js?v=436";
+import { cardEffects } from "./card_effects_v5.js?v=438";
 
 export class Card {
     constructor(data) {
@@ -398,10 +398,10 @@ export function calculateDefenseFromCards(cards, player) {
             total += 1;
         }
 
-        // 水月の構え
-        const hasSuigetsu = player.deck.passives.some(p => p.name === '水月の構え' && !p.isDisabled);
-        if (hasSuigetsu) {
-            const otherBodyPassives = player.deck.passives.filter(p => p.name !== '水月の構え' && p.category.includes('肉体・パッシブ') && !p.isDisabled).length;
+        // 水月の構え（複数枚配置時はそれぞれ累積する）
+        const suigetsuCards = player.deck.passives.filter(p => p.name === '水月の構え' && !p.isDisabled);
+        for (const suigetsuCard of suigetsuCards) {
+            const otherBodyPassives = player.deck.passives.filter(p => p !== suigetsuCard && p.category.includes('肉体・パッシブ') && !p.isDisabled).length;
             const suigetsuBonus = Math.floor(otherBodyPassives / 2);
             if (suigetsuBonus > 0) {
                 total += suigetsuBonus;

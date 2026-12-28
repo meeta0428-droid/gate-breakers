@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=437';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=438';
 
 let cardPool = [];
 let player = null;
@@ -2344,12 +2344,16 @@ function setupEvents() {
             if (hasSenshi) {
                 passiveDefLog += `・【パッシブ】戦士の効果 (軽減 1)<br>`;
             }
-            const hasSuigetsu = player.deck.passives.some(p => p.name === '水月の構え' && !p.isDisabled);
-            if (hasSuigetsu) {
-                const otherBodyPassives = player.deck.passives.filter(p => p.name !== '水月の構え' && p.category.includes('肉体・パッシブ') && !p.isDisabled).length;
-                const suigetsuBonus = Math.floor(otherBodyPassives / 2);
-                if (suigetsuBonus > 0) {
-                    passiveDefLog += `・【パッシブ】水月の構えの効果 (軽減 ${suigetsuBonus})<br>`;
+            const suigetsuCards = player.deck.passives.filter(p => p.name === '水月の構え' && !p.isDisabled);
+            if (suigetsuCards.length > 0) {
+                let suigetsuTotalBonus = 0;
+                for (const suigetsuCard of suigetsuCards) {
+                    const otherBodyPassives = player.deck.passives.filter(p => p !== suigetsuCard && p.category.includes('肉体・パッシブ') && !p.isDisabled).length;
+                    suigetsuTotalBonus += Math.floor(otherBodyPassives / 2);
+                }
+                if (suigetsuTotalBonus > 0) {
+                    const countLabel = suigetsuCards.length > 1 ? ` ×${suigetsuCards.length}枚` : '';
+                    passiveDefLog += `・【パッシブ】水月の構えの効果${countLabel} (軽減 ${suigetsuTotalBonus})<br>`;
                 }
             }
         }

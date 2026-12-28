@@ -89,7 +89,7 @@ export const cardEffects = {
         onAttack: (context) => {
             let { totalDmg, logMsg, player, card } = context;
             if (totalDmg <= 0) return { totalDmg };
-            const otherBodyPassives = player.deck.passives.filter(p => p.name !== '八面六臂' && p.category.includes('肉体・パッシブ') && !p.isDisabled).length;
+            const otherBodyPassives = player.deck.passives.filter(p => p !== card && p.category.includes('肉体・パッシブ') && !p.isDisabled).length;
             const bonusDmg = Math.floor(otherBodyPassives / 2);
             if (bonusDmg > 0) {
                 totalDmg += bonusDmg;
