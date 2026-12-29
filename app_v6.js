@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=438';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=439';
 
 let cardPool = [];
 let player = null;
@@ -3663,6 +3663,30 @@ function setupEvents() {
         });
     }
 
+    // 配置済み召喚ユニットを捨札へ送るボタン
+    const btnSummonToDiscard = document.getElementById('btn-summon-to-discard');
+    if (btnSummonToDiscard) {
+        btnSummonToDiscard.addEventListener('click', () => {
+            if (selectedSummonIndex !== null && player.deck.summons[selectedSummonIndex]) {
+                const s = player.deck.summons[selectedSummonIndex];
+                if (confirm(`召喚ユニット「${s.card.name}」を捨札に移動してよろしいですか？`)) {
+                    player.deck.summons.splice(selectedSummonIndex, 1);
+                    if (s.card.isChimera && s.card.originalCards) {
+                        // 合成獣の場合、素材カードを全て捨札へ
+                        s.card.originalCards.forEach(c => player.deck.discard.push(c));
+                        logMsg(`合成獣「${s.card.name}」の素材カードを全て捨札へ移動しました。`, 'important');
+                    } else {
+                        player.deck.discard.push(s.card);
+                        logMsg(`召喚ユニット「${s.card.name}」を捨札へ送りました。`);
+                    }
+                    selectedSummonIndex = null;
+                    els.modal.classList.add('hidden');
+                    updateUI();
+                }
+            }
+        });
+    }
+
     if (els.btnTriggerPassive) {
         els.btnTriggerPassive.addEventListener('click', () => {
             if (selectedCardIndex !== null) {
@@ -4868,7 +4892,7 @@ function updateUI() {
             `;
             
             sDiv.querySelector('.summon-card-header').addEventListener('click', () => {
-                openCardModal(s.card, -1, true); // isPassive=trueとして扱い、「使用する」ボタンを非表示にする
+                openCardModal(s.card, -1, true, false, false, idx); // 配置済み召喚ユニットとして開く
             });
             
             sDiv.querySelector('.btn-atk').addEventListener('click', () => {
@@ -5222,9 +5246,16 @@ function showDamagePopup(dmg) {
 }
 
 let selectedCardSource = 'hand'; // 'hand' or 'psychometry'
-function openCardModal(card, index, isPassive = false, isCombo = false, isPsychometry = false) {
+let selectedSummonIndex = null;
+function openCardModal(card, index, isPassive = false, isCombo = false, isPsychometry = false, summonIdx = null) {
     selectedCardIndex = index;
     selectedCardSource = isPsychometry ? 'psychometry' : 'hand';
+    selectedSummonIndex = summonIdx;
+    const btnSummonToDiscard = document.getElementById('btn-summon-to-discard');
+    if (btnSummonToDiscard) {
+        if (summonIdx !== null) btnSummonToDiscard.classList.remove('hidden');
+        else btnSummonToDiscard.classList.add('hidden');
+    }
     els.mTitle.innerText = card.name;
     els.mCat.innerText = card.category;
     const dCost = getDisplayCost(card, player);
@@ -5311,7 +5342,7 @@ function openCardModal(card, index, isPassive = false, isCombo = false, isPsycho
                 } else if (card.name === 'ファミリア') {
                     els.btnTriggerPassive.innerText = '効果を発動';
                     els.btnTriggerPassive.classList.remove('hidden');
-                } else if (card.name === 'バディビースト' || card.name === '相棒の獣' || card.name === '相棒の鳥' || card.name === '相棒の竜' || card.name === 'アニマビークル') {
+                } else if (summonIdx === null && (card.name === 'バディビースト' || card.name === '相棒の獣' || card.name === '相棒の鳥' || card.name === '相棒の竜' || card.name === 'アニマビークル')) {
                     els.btnTriggerPassive.innerText = '自身を召喚する';
                     els.btnTriggerPassive.classList.remove('hidden');
                 } else if (card.name === '機工士') {
