@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=442';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=443';
 
 let cardPool = [];
 let player = null;
@@ -4502,6 +4502,12 @@ function canSummonCard(card, player) {
                 return;
             }
 
+            // バトルモード時はリアクションカードの通常使用を禁止する（防御/被弾から使用する）
+            if (!isGeneralMode && card && card.category && card.category.includes('リアクション')) {
+                alert('リアクションカードは通常使用できません。「防御/被弾」から使用してください。');
+                return;
+            }
+
             // 鈍重な鉄槌の制限チェック
             if (currentCombo.some(c => c.name === '鈍重な鉄槌')) {
                 alert('「鈍重な鉄槌」が既にコンボに含まれているため、これ以上このコンボに自身のカードを繋ぐことはできません。');
@@ -5559,11 +5565,20 @@ function openCardModal(card, index, isPassive = false, isCombo = false, isPsycho
             if (btnDiscard) btnDiscard.classList.remove('hidden'); // 手札は捨てられる
             const btnVoid = document.getElementById('btn-void-card');
             if (btnVoid) btnVoid.classList.remove('hidden');
-            els.btnUseCard.innerText = (card.category && card.category.includes('パッシブ')) ? 'パッシブとして配置' : 'このカードを使用';
+            const isReactionCard = card.category && card.category.includes('リアクション');
+            if (!isGeneralMode && isReactionCard) {
+                els.btnUseCard.innerText = 'リアクション専用（防御/被弾から使用）';
+                els.btnUseCard.disabled = true;
+                els.btnUseCard.style.opacity = '0.5';
+            } else {
+                els.btnUseCard.innerText = (card.category && card.category.includes('パッシブ')) ? 'パッシブとして配置' : 'このカードを使用';
+                els.btnUseCard.disabled = false;
+                els.btnUseCard.style.opacity = '1';
+            }
             els.btnUseCard.classList.remove('hidden');
             if (els.btnSetCard) {
                 const hasTouzen = player.deck.passives.some(p => p.name === '闘禅一致' && !p.isDisabled);
-                if (hasTouzen && card.category.includes('アクション')) {
+                if (hasTouzen && card.category.includes('アクション') && !isReactionCard) {
                     els.btnSetCard.classList.remove('hidden');
                 } else {
                     els.btnSetCard.classList.add('hidden');
