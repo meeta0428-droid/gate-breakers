@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=443';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=444';
 
 let cardPool = [];
 let player = null;
@@ -408,6 +408,15 @@ async function init() {
         });
     }
 
+    // ジョブパック一括追加時に2枚以上収録されているカード枚数定義
+    const JOB_PACK_CARD_COUNTS = {
+        '侍': { '刀（カタナ）': 2 },
+        '魔術師': { 'キュアライト': 2 },
+        '魔弾銃士': { 'ハンドガン': 2 },
+        '重機兵': { '鈍重な鉄槌': 2, 'リアクティブアーマー': 2 },
+        '機工士': { 'オートマトンタレット': 2, 'セントリードローン': 2 }
+    };
+
     const btnAddJobPack = document.getElementById('btn-add-job-pack');
     const jobPackSelect = document.getElementById('job-pack-select');
     if (btnAddJobPack && jobPackSelect) {
@@ -418,8 +427,18 @@ async function init() {
                 return;
             }
             
-            const packCards = cardPool.filter(c => c.job === job);
-            if (packCards.length === 0) return;
+            const basePackCards = cardPool.filter(c => c.job === job);
+            if (basePackCards.length === 0) return;
+
+            // パック内の重複収録枚数に応じて展開する
+            const countMap = JOB_PACK_CARD_COUNTS[job] || {};
+            const packCards = [];
+            basePackCards.forEach(card => {
+                const count = countMap[card.name] || 1;
+                for (let i = 0; i < count; i++) {
+                    packCards.push(card);
+                }
+            });
             
             let addedCount = 0;
             let skippedCount = 0;
@@ -471,7 +490,7 @@ async function init() {
                     }
                 }
                 
-                selectedCardsForDeck.push(card);
+                selectedCardsForDeck.push({ ...card });
                 addedCount++;
             });
             
