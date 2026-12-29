@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=441';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=442';
 
 let cardPool = [];
 let player = null;
@@ -4482,16 +4482,31 @@ function canSummonCard(card, player) {
 }
     els.btnUseCard.addEventListener('click', () => {
         try {
+        if (selectedCardIndex !== null) {
+            const card = selectedCardSource === 'psychometry' 
+                ? player.deck.mountain[selectedCardIndex] 
+                : player.deck.hand[selectedCardIndex];
+
+            // パッシブカード（山札・捨札等から手札に来た場合）はコンボに入れずパッシブ装備エリアへ直接配置する
+            if (card && card.category && card.category.includes('パッシブ')) {
+                if (selectedCardSource === 'psychometry') {
+                    player.deck.mountain.splice(selectedCardIndex, 1);
+                } else {
+                    player.deck.hand.splice(selectedCardIndex, 1);
+                }
+                delete card.isDisabled;
+                player.deck.passives.push(card);
+                logMsg(`【パッシブ配置】「${card.name}」をパッシブ装備エリアに配置しました！`, 'important');
+                els.modal.classList.add('hidden');
+                updateUI();
+                return;
+            }
 
             // 鈍重な鉄槌の制限チェック
             if (currentCombo.some(c => c.name === '鈍重な鉄槌')) {
                 alert('「鈍重な鉄槌」が既にコンボに含まれているため、これ以上このコンボに自身のカードを繋ぐことはできません。');
                 return;
             }
-        if (selectedCardIndex !== null) {
-            const card = selectedCardSource === 'psychometry' 
-                ? player.deck.mountain[selectedCardIndex] 
-                : player.deck.hand[selectedCardIndex];
             
             // プレイ条件チェック
             if (card.name === '血の咆哮') {
@@ -5544,6 +5559,7 @@ function openCardModal(card, index, isPassive = false, isCombo = false, isPsycho
             if (btnDiscard) btnDiscard.classList.remove('hidden'); // 手札は捨てられる
             const btnVoid = document.getElementById('btn-void-card');
             if (btnVoid) btnVoid.classList.remove('hidden');
+            els.btnUseCard.innerText = (card.category && card.category.includes('パッシブ')) ? 'パッシブとして配置' : 'このカードを使用';
             els.btnUseCard.classList.remove('hidden');
             if (els.btnSetCard) {
                 const hasTouzen = player.deck.passives.some(p => p.name === '闘禅一致' && !p.isDisabled);
