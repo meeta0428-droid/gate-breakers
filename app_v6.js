@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=439';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=440';
 
 let cardPool = [];
 let player = null;
@@ -46,6 +46,7 @@ const els = {
     btnDraw: document.getElementById('btn-draw'),
     btnDiscardView: document.getElementById('btn-discard-view'),
     btnVoidView: document.getElementById('btn-void-view'),
+    btnUndo: document.getElementById('btn-undo'),
     btnRefresh: document.getElementById('btn-refresh'),
     btnAttack: document.getElementById('btn-attack'),
     btnSummonOnly: document.getElementById('btn-summon-only'),
@@ -125,6 +126,121 @@ const DEFAULT_TRIAL_JOBS = ['戦士', '魔弾銃士', '召喚士', '汎用', 'NP
 const EXPANSION_MECHA_JOBS = ['機動騎兵', '重機兵', '機工士'];
 let currentCombo = [];
 let isGeneralMode = false;
+
+// 一手戻る（Undo）用の履歴管理
+const MAX_UNDO_HISTORY = 30;
+let undoHistory = [];
+let isRestoringUndo = false;
+
+function captureBattleState() {
+    if (!player || !player.deck) return null;
+    // currentCombo内のカードが捨札と同じオブジェクト参照を持つ場合はインデックスで紐づける
+    const comboEntries = currentCombo.map(c => {
+        const discardIdx = player.deck.discard.indexOf(c);
+        if (discardIdx > -1) {
+            return { fromDiscardIdx: discardIdx };
+        }
+        return { fromDiscardIdx: -1, card: JSON.parse(JSON.stringify(c)) };
+    });
+
+    return {
+        enemyHp,
+        initiativeModifier: player.initiativeModifier || 0,
+        isDead: !!player.isDead,
+        _boostedUsed: !!player._boostedUsed,
+        _hasAttackedThisBattle: !!player._hasAttackedThisBattle,
+        _scrapRecycleCount: player._scrapRecycleCount || 0,
+        _ninjaInitialDrawDone: !!player._ninjaInitialDrawDone,
+        _undeadUsed: !!player._undeadUsed,
+        _alchemistUsed: !!player._alchemistUsed,
+        stats: {
+            body: { maxVal: player.stats.body.maxVal, currentVal: player.stats.body.currentVal, spent: player.stats.body.spent },
+            int: { maxVal: player.stats.int.maxVal, currentVal: player.stats.int.currentVal, spent: player.stats.int.spent },
+            men: { maxVal: player.stats.men.maxVal, currentVal: player.stats.men.currentVal, spent: player.stats.men.spent }
+        },
+        deck: {
+            mountain: JSON.parse(JSON.stringify(player.deck.mountain)),
+            hand: JSON.parse(JSON.stringify(player.deck.hand)),
+            discard: JSON.parse(JSON.stringify(player.deck.discard)),
+            void: JSON.parse(JSON.stringify(player.deck.void)),
+            passives: JSON.parse(JSON.stringify(player.deck.passives)),
+            summons: JSON.parse(JSON.stringify(player.deck.summons)),
+            hasRefreshed: !!player.deck.hasRefreshed,
+            hasUsedCyomancer: !!player.deck.hasUsedCyomancer,
+            hasUsedKyoudousensen: !!player.deck.hasUsedKyoudousensen
+        },
+        comboEntries
+    };
+}
+
+function isModalInProgress() {
+    const modalIds = ['attack-confirm-modal', 'reaction-modal', 'damage-modal', 'discard-modal', 'zero-stat-modal', 'kazeyomi-modal', 'heal-stat-modal', 'select-discard-modal'];
+    return modalIds.some(id => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+    });
+}
+
+function updateUndoButtonUI() {
+    if (!els.btnUndo) return;
+    const canUndo = undoHistory.length > 1;
+    els.btnUndo.disabled = !canUndo;
+    els.btnUndo.style.opacity = canUndo ? '1' : '0.5';
+}
+
+function recordUndoStateIfChanged() {
+    if (isRestoringUndo) return;
+    if (!els.battleScreen || els.battleScreen.classList.contains('hidden')) return;
+    if (isModalInProgress()) return;
+
+    const snapshot = captureBattleState();
+    if (!snapshot) return;
+    const serialized = JSON.stringify(snapshot);
+    if (undoHistory.length > 0 && undoHistory[undoHistory.length - 1] === serialized) {
+        return;
+    }
+    undoHistory.push(serialized);
+    if (undoHistory.length > MAX_UNDO_HISTORY) {
+        undoHistory.shift();
+    }
+    updateUndoButtonUI();
+}
+
+function restoreBattleState(serialized) {
+    const s = JSON.parse(serialized);
+    enemyHp = s.enemyHp;
+    player.initiativeModifier = s.initiativeModifier;
+    player.isDead = s.isDead;
+    player._boostedUsed = s._boostedUsed;
+    player._hasAttackedThisBattle = s._hasAttackedThisBattle;
+    player._scrapRecycleCount = s._scrapRecycleCount;
+    player._ninjaInitialDrawDone = s._ninjaInitialDrawDone;
+    player._undeadUsed = s._undeadUsed;
+    player._alchemistUsed = s._alchemistUsed;
+
+    for (const key of ['body', 'int', 'men']) {
+        player.stats[key].maxVal = s.stats[key].maxVal;
+        player.stats[key].currentVal = s.stats[key].currentVal;
+        player.stats[key].spent = s.stats[key].spent;
+    }
+
+    player.deck.mountain = s.deck.mountain;
+    player.deck.hand = s.deck.hand;
+    player.deck.discard = s.deck.discard;
+    player.deck.void = s.deck.void;
+    player.deck.passives = s.deck.passives;
+    player.deck.summons = s.deck.summons;
+    player.deck.hasRefreshed = s.deck.hasRefreshed;
+    player.deck.hasUsedCyomancer = s.deck.hasUsedCyomancer;
+    player.deck.hasUsedKyoudousensen = s.deck.hasUsedKyoudousensen;
+
+    currentCombo = s.comboEntries.map(entry => {
+        if (entry.fromDiscardIdx > -1 && player.deck.discard[entry.fromDiscardIdx]) {
+            return player.deck.discard[entry.fromDiscardIdx];
+        }
+        return entry.card;
+    });
+}
 
 function sendDiscordWebhook(msgHtml) {
     const webhookUrl = localStorage.getItem('discordWebhookUrl');
@@ -1210,6 +1326,8 @@ function setupEvents() {
         // デッキのセットアップ
         const cardNames = selectedCardsForDeck.map(c => c.name);
         player.deck.start(cardPool, cardNames);
+        currentCombo = [];
+        undoHistory = [];
         player._boostedUsed = false;
         player._hasAttackedThisBattle = false;
         player._scrapRecycleCount = 0;
@@ -3186,6 +3304,28 @@ function setupEvents() {
         });
     }
 
+    // 一手戻る（直前の状態に復元）
+    if (els.btnUndo) {
+        els.btnUndo.addEventListener('click', () => {
+            if (undoHistory.length <= 1) return;
+            isRestoringUndo = true;
+            try {
+                // 現在の状態を捨て、1つ前の状態を取り出して復元する
+                undoHistory.pop();
+                const prevState = undoHistory[undoHistory.length - 1];
+                restoreBattleState(prevState);
+                pendingDamage = 0;
+                isGuardStanceActive = false;
+                pendingDrawAfterRecover = false;
+                logMsg('【一手戻る】処理を1つ前の状態に戻しました。', 'important');
+                updateUI();
+            } finally {
+                isRestoringUndo = false;
+                updateUndoButtonUI();
+            }
+        });
+    }
+
     // リフレッシュ（実行前に「はい／いいえ」の確認モーダルを表示）
     els.btnRefresh.addEventListener('click', () => {
         if (player.deck.hasRefreshed) {
@@ -3620,6 +3760,7 @@ function setupEvents() {
     els.btnCloseDiscard.addEventListener('click', () => {
         pendingDrawAfterRecover = false;
         els.discardModal.classList.add('hidden');
+        updateUI();
     });
     
     const btnCloseDiscardBottom = document.getElementById('btn-close-discard-bottom');
@@ -3627,6 +3768,7 @@ function setupEvents() {
         btnCloseDiscardBottom.addEventListener('click', () => {
             pendingDrawAfterRecover = false;
             els.discardModal.classList.add('hidden');
+            updateUI();
         });
     }
 
@@ -5235,6 +5377,10 @@ function updateUI() {
             `;
         }
     }
+
+    // 状態変化があれば一手戻る用のスナップショットを保存
+    recordUndoStateIfChanged();
+    updateUndoButtonUI();
 }
 
 function showDamagePopup(dmg) {
