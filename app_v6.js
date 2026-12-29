@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=444';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=445';
 
 let cardPool = [];
 let player = null;
@@ -413,7 +413,7 @@ async function init() {
         '侍': { '刀（カタナ）': 2 },
         '魔術師': { 'キュアライト': 2 },
         '魔弾銃士': { 'ハンドガン': 2 },
-        '重機兵': { '鈍重な鉄槌': 2, 'リアクティブアーマー': 2 },
+        '重機兵': { '鈍重な鉄槌': 2, '不落の城塞': 2 },
         '機工士': { 'オートマトンタレット': 2, 'セントリードローン': 2 }
     };
 
