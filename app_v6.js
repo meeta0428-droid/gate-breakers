@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=445';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=446';
 
 let cardPool = [];
 let player = null;
@@ -3271,6 +3271,63 @@ function setupEvents() {
                    `廃棄: ${player.deck.void.length}枚`;
                    
             logMsg(msg, 'important');
+
+            // ココフォリア用コマデータ（Clipboard API形式）を生成してクリップボードにコピー
+            const passiveNames = player.deck.passives.map(p => p.isDisabled ? `${p.name}(裏)` : p.name);
+            const summonNames = player.deck.summons.map(s => s.card.name);
+            const memoLines = [];
+            if (passiveNames.length > 0) memoLines.push(`【パッシブ】${passiveNames.join(' / ')}`);
+            if (summonNames.length > 0) memoLines.push(`【召喚】${summonNames.join(' / ')}`);
+
+            const ccfoliaData = {
+                kind: 'character',
+                data: {
+                    name: player.name || 'プレイヤー',
+                    initiative: Number(player.initiative) || 0,
+                    memo: memoLines.join('\n'),
+                    status: [
+                        { label: '肉体', value: player.stats.body.currentVal, max: player.stats.body.maxVal },
+                        { label: '知性', value: player.stats.int.currentVal, max: player.stats.int.maxVal },
+                        { label: '精神', value: player.stats.men.currentVal, max: player.stats.men.maxVal },
+                        { label: '山札', value: player.deck.mountain.length, max: 0 },
+                        { label: '手札', value: player.deck.hand.length, max: player.maxHandSize },
+                        { label: '捨札', value: player.deck.discard.length, max: 0 },
+                        { label: '廃棄札', value: player.deck.void.length, max: 0 }
+                    ]
+                }
+            };
+            const ccfoliaJson = JSON.stringify(ccfoliaData);
+
+            const copyFallback = () => {
+                let copied = false;
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = ccfoliaJson;
+                    ta.style.cssText = 'position:fixed; left:-9999px; top:-9999px;';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    ta.setSelectionRange(0, ta.value.length);
+                    copied = document.execCommand('copy');
+                    document.body.removeChild(ta);
+                } catch (e) {
+                    copied = false;
+                }
+                if (copied) {
+                    alert(`ココフォリア用のコマデータをクリップボードにコピーしました！\nココフォリアの盤面で貼り付け（Ctrl+V / Cmd+V）してください。\n\n山札:${player.deck.mountain.length} / 手札:${player.deck.hand.length} / 捨札:${player.deck.discard.length} / 廃棄札:${player.deck.void.length}`);
+                } else {
+                    alert('クリップボードへのコピーに失敗しました。以下のテキストを手動でコピーしてください：\n\n' + ccfoliaJson);
+                }
+            };
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(ccfoliaJson).then(() => {
+                    alert(`ココフォリア用のコマデータをクリップボードにコピーしました！\nココフォリアの盤面で貼り付け（Ctrl+V / Cmd+V）してください。\n\n山札:${player.deck.mountain.length} / 手札:${player.deck.hand.length} / 捨札:${player.deck.discard.length} / 廃棄札:${player.deck.void.length}`);
+                }).catch(() => {
+                    copyFallback();
+                });
+            } else {
+                copyFallback();
+            }
         });
     }
 
