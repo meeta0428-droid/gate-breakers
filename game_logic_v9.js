@@ -1,4 +1,4 @@
-import { cardEffects } from "./card_effects_v5.js?v=438";
+import { cardEffects } from "./card_effects_v5.js?v=452";
 
 export class Card {
     constructor(data) {
@@ -141,8 +141,9 @@ export class Character {
             if (matchMinus) total -= parseFullWidthInt(matchMinus[1]);
         }
         
-        // 捨札で持続する効果からのイニシアチブ
+        // 捨札で持続する効果からのイニシアチブ（対象へのデバフ表記は除外）
         const checkPersistentBuff = (card, isVoid) => {
+            if (card.effect.includes('対象のイニシアチブ')) return;
             const isDiscardOnly = (card.effect.match(/捨[て]?札にある[間場合]/) && card.effect.match(/(持続|続く)/)) || card.effect.includes('捨札にある場合');
             const isBattleLong = card.effect.includes('戦闘中持続する') && !card.effect.includes('捨札にある間');
             
@@ -351,15 +352,41 @@ export function calculateDefenseFromCards(cards, player) {
             total += def;
             continue;
         }
-        const match1 = card.effect.match(/(\d+)点軽減/);
+        const match1 = card.effect.match(/(\d+)点軽減/) || card.effect.match(/ダメージを([0-9０-９]+)軽減/);
         if (match1) {
-            total += parseInt(match1[1]);
+            const valStr = match1[1].replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
+            total += parseInt(valStr, 10);
             continue;
         }
         const match2 = card.effect.match(/軽減[＋\+]?(\d+)/);
         if (match2) {
             total += parseInt(match2[1]);
             continue;
+        }
+
+        // 配置している特定カテゴリーのパッシブ合計コスト軽減（パリィ／イマジンアヴォイド／拒絶結界）
+        if (player && player.deck && player.deck.passives) {
+            if (card.name === 'パリィ') {
+                const costSum = player.deck.passives
+                    .filter(p => !p.isDisabled && p.category.includes('肉体・パッシブ'))
+                    .reduce((sum, p) => sum + (p.cost || 0), 0);
+                total += costSum;
+                continue;
+            }
+            if (card.name === 'イマジンアヴォイド') {
+                const costSum = player.deck.passives
+                    .filter(p => !p.isDisabled && p.category.includes('知性・パッシブ'))
+                    .reduce((sum, p) => sum + (p.cost || 0), 0);
+                total += costSum;
+                continue;
+            }
+            if (card.name === '拒絶結界') {
+                const costSum = player.deck.passives
+                    .filter(p => !p.isDisabled && p.category.includes('精神・パッシブ'))
+                    .reduce((sum, p) => sum + (p.cost || 0), 0);
+                total += costSum;
+                continue;
+            }
         }
         
         if (card.effect.includes('完全に無効化する')) {

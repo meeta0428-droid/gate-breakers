@@ -657,5 +657,77 @@ export const cardEffects = {
             }
             return {};
         }
+    },
+    // 万全の体調：能力値がダメージを受けていない時にダメージ＋2、ダメージ軽減＋2
+    "万全の体調": {
+        onAttack: (context) => {
+            if (!context.player || context.totalDmg <= 0) return {};
+            const stats = context.player.stats;
+            const isFullHealth =
+                stats.body.currentVal >= stats.body.maxVal &&
+                stats.int.currentVal >= stats.int.maxVal &&
+                stats.men.currentVal >= stats.men.maxVal;
+            if (isFullHealth) {
+                if (context.logMsg) {
+                    context.logMsg(`・【パッシブ】万全の体調の効果！能力値が満タンのため、ダメージ ＋2`);
+                }
+                return { totalDmg: context.totalDmg + 2 };
+            }
+            return {};
+        },
+        onBeforeDamageTaken: (context) => {
+            if (!context.player || context.pendingDamage <= 0) return {};
+            const stats = context.player.stats;
+            const isFullHealth =
+                stats.body.currentVal >= stats.body.maxVal &&
+                stats.int.currentVal >= stats.int.maxVal &&
+                stats.men.currentVal >= stats.men.maxVal;
+            if (isFullHealth) {
+                const finalDamage = Math.max(0, context.pendingDamage - 2);
+                if (context.logMsg) {
+                    context.logMsg(`・【パッシブ】万全の体調の効果！能力値が満タンのため、受けるダメージを 2 点軽減！`);
+                }
+                return { pendingDamage: finalDamage };
+            }
+            return {};
+        }
+    },
+    // 反射攻撃：リアクションを使用されたときにダメージ＋3（汎用処理による常時加算を防ぎ、攻撃確認モーダルで適用）
+    "反射攻撃": {
+        onAttack: (context) => {
+            if (context.isPreview && !context.enemyNoReact && context.totalDmg > 0 && !context._hanshaHintShown) {
+                if (context.logMsg) {
+                    context.logMsg(`・【パッシブ】反射攻撃：相手がリアクションを使用した場合、確定画面のチェックでダメージ＋3されます。`);
+                }
+                return { _hanshaHintShown: true };
+            }
+            return {};
+        }
+    },
+    // 雷撃魔弾：持続イニシアチブ低下の案内をログに出力
+    "雷撃魔弾": {
+        onAttack: (context) => {
+            if (!context._raigekiApplied) {
+                context._raigekiApplied = true;
+                if (context.logMsg) {
+                    context.logMsg(`【雷撃魔弾】雷撃の魔弾！<br><span style="color:#ffcc00; font-weight:bold;">※ダメージを与えた対象のイニシアチブを-2します！（このカードが捨札にある間持続）</span>`, 'important');
+                }
+                return { _raigekiApplied: true };
+            }
+            return {};
+        }
+    },
+    // 治癒魔弾：ダメージ分のコスト合計まで山札へ戻す案内をログに出力
+    "治癒魔弾": {
+        onAttack: (context) => {
+            if (context.isPreview && !context._chiyuApplied) {
+                context._chiyuApplied = true;
+                if (context.logMsg) {
+                    context.logMsg(`【治癒魔弾】癒やしの魔弾！<br><span style="color:#66ff99; font-weight:bold;">※対象の捨札・廃棄札から、与えたダメージ分のコスト合計までを対象の山札へと戻してください。</span>`, 'important');
+                }
+                return { _chiyuApplied: true };
+            }
+            return {};
+        }
     }
 };

@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=451';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=451';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=452';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=452';
 
 let cardPool = [];
 let player = null;
@@ -1523,7 +1523,7 @@ function setupEvents() {
     
     // 攻撃実行
     
-    const doAttackProcess = (isPreview = false, gatlingBonus = 0, halberdBonus = 0) => {
+    const doAttackProcess = (isPreview = false, gatlingBonus = 0, halberdBonus = 0, reflectBonus = 0) => {
         let hasAttackingSummons = player.deck.summons.some(s => s.stance === 'attack' || s.stance === 'both');
         
         // setCards は preview 時にも分離し、final 時にも分離する。
@@ -1803,6 +1803,10 @@ function setupEvents() {
             totalDmg += halberdBonus;
             manualLog += `<br><span style="color:#ffcc00; font-weight:bold;">（ハルバードの追加効果！ 手札から捨札へ移動によりダメージ ＋${halberdBonus}）</span>`;
         }
+        if (reflectBonus > 0) {
+            totalDmg += reflectBonus;
+            manualLog += `<br><span style="color:#ffcc00; font-weight:bold;">（反射攻撃の追加効果！ リアクション使用によりダメージ ＋${reflectBonus}）</span>`;
+        }
         if (manualDmgBonus !== 0) {
             totalDmg += manualDmgBonus;
             const sign = manualDmgBonus > 0 ? '＋' : '';
@@ -1936,6 +1940,34 @@ function setupEvents() {
                 halberdDiv.appendChild(handListDiv);
                 els.attackConfirmList.appendChild(halberdDiv);
             }
+
+            // 反射攻撃の追加UI（相手がリアクションを使用した場合にチェック）
+            const reflectCount = player.deck.passives.filter(p => p.name === '反射攻撃' && !p.isDisabled).length;
+            if (reflectCount > 0) {
+                const reflectDiv = document.createElement('div');
+                reflectDiv.style.marginTop = '15px';
+                reflectDiv.style.padding = '10px';
+                reflectDiv.style.border = '1px solid #bb86fc';
+                reflectDiv.style.borderRadius = '5px';
+                reflectDiv.innerHTML = `<h3 style="color:#bb86fc; margin-top:0; margin-bottom:8px; font-size:1rem;">【反射攻撃】追加効果</h3>`;
+
+                const label = document.createElement('label');
+                label.style.display = 'flex';
+                label.style.alignItems = 'center';
+                label.style.gap = '8px';
+                label.style.fontSize = '0.9rem';
+                label.style.cursor = 'pointer';
+
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'reflect-attack-cb';
+                cb.dataset.bonus = String(reflectCount * 3);
+
+                label.appendChild(cb);
+                label.appendChild(document.createTextNode(`相手がリアクションを使用した（ダメージ ＋${reflectCount * 3}）`));
+                reflectDiv.appendChild(label);
+                els.attackConfirmList.appendChild(reflectDiv);
+            }
             
             els.attackConfirmModal.classList.remove('hidden');
             currentCombo = [...currentCombo, ...setCards]; // セットカードを一時的に戻す
@@ -1961,6 +1993,9 @@ function setupEvents() {
         if (totalDmg > 0) {
             if (currentCombo.some(c => c.name === 'サンダーボルト')) {
                 originalLogMsg(`【サンダーボルト】ダメージを与えた！<br><span style="color:#ffcc00; font-size:0.8rem;">対象の任意の手札一枚を選び、コストよりもこのダメージ（${totalDmg}）が高ければそのカードを捨札へと移動してください。</span>`, 'damage');
+            }
+            if (currentCombo.some(c => c.name === '治癒魔弾')) {
+                originalLogMsg(`【治癒魔弾】癒やしの魔弾！<br><span style="color:#66ff99; font-weight:bold;">※対象の捨札・廃棄札から、合計コスト <b>${totalDmg}</b> までを対象の山札へと戻してください。</span>`, 'important');
             }
         }
         
@@ -2206,11 +2241,14 @@ function setupEvents() {
                 gatlingBonus = idxsToRemove.length * 3;
             }
 
+            const reflectCb = els.attackConfirmList.querySelector('.reflect-attack-cb:checked');
+            const reflectBonus = reflectCb ? parseInt(reflectCb.dataset.bonus || '0', 10) : 0;
+
             // 新しい currentCombo で final 処理を実行
             currentCombo = [...finalActiveCards, ...setCards];
             
             // 通常の攻撃処理（確定版）を呼び出す
-            doAttackProcess(false, gatlingBonus, halberdBonus);
+            doAttackProcess(false, gatlingBonus, halberdBonus, reflectBonus);
         });
     }
 
@@ -2418,10 +2456,21 @@ function setupEvents() {
         
         const cardLogs = currentCombo.map((c, idx) => {
             let detail = '';
-            const match1 = c.effect.match(/(\d+)点軽減/);
+            const match1 = c.effect.match(/(\d+)点軽減/) || c.effect.match(/ダメージを([0-9０-９]+)軽減/);
             const match2 = c.effect.match(/軽減[＋\+]?(\d+)/);
-            if (match1) detail = `（軽減 ${match1[1]}）`;
+            if (match1) detail = `（軽減 ${match1[1].replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))}）`;
             else if (match2) detail = `（軽減 ${match2[1]}）`;
+
+            if (c.name === 'パリィ') {
+                const costSum = player.deck.passives.filter(p => !p.isDisabled && p.category.includes('肉体・パッシブ')).reduce((sum, p) => sum + (p.cost || 0), 0);
+                detail = `（肉体・パッシブ合計コスト軽減 ${costSum}）`;
+            } else if (c.name === 'イマジンアヴォイド') {
+                const costSum = player.deck.passives.filter(p => !p.isDisabled && p.category.includes('知性・パッシブ')).reduce((sum, p) => sum + (p.cost || 0), 0);
+                detail = `（知性・パッシブ合計コスト軽減 ${costSum}）`;
+            } else if (c.name === '拒絶結界') {
+                const costSum = player.deck.passives.filter(p => !p.isDisabled && p.category.includes('精神・パッシブ')).reduce((sum, p) => sum + (p.cost || 0), 0);
+                detail = `（精神・パッシブ合計コスト軽減 ${costSum}）`;
+            }
             
             if (c.name === 'ワイルドコール' && player.deck.summons.length > 0) {
                 detail = `（召喚配置ボーナス軽減 2）`;
@@ -4158,6 +4207,37 @@ function setupEvents() {
                     return;
                 }
 
+                if (passiveCard.name === '千里眼') {
+                    if (player.deck.mountain.length === 0) {
+                        alert('山札にカードがありません。');
+                        return;
+                    }
+                    window.dispatchEvent(new CustomEvent('requestRecoverCard', {
+                        detail: {
+                            title: "千里眼：山札から手札に加えるカードを選択",
+                            desc: "山札から任意のカードを1枚選んで手札に加えてください。（使用後、千里眼は廃棄札へ移動します）",
+                            playerObj: player,
+                            source: 'mountain',
+                            filterFunc: () => true,
+                            onSelect: (selectedCard) => {
+                                player.deck.hand.push(selectedCard);
+                                player.deck.shuffle(player.deck.mountain);
+
+                                const pIdx = player.deck.passives.indexOf(passiveCard);
+                                if (pIdx > -1) {
+                                    player.deck.passives.splice(pIdx, 1);
+                                }
+                                player.deck.void.push(passiveCard);
+
+                                logMsg(`【千里眼】効果発動！山札から「${selectedCard.name}」を手札に加え、山札をシャッフルしました。<br><small>※千里眼は使用されたため廃棄札に移動しました。</small>`, 'important');
+                                updateUI();
+                            }
+                        }
+                    }));
+                    els.modal.classList.add('hidden');
+                    return;
+                }
+
                 if (passiveCard.name === 'ファミリア') {
                     if (player.deck.mountain.length === 0) {
                         alert('山札にカードがありません。');
@@ -5539,6 +5619,16 @@ function updateUI() {
                 </div>
             `;
         }
+
+        const hasRaigeki = player.deck.discard.some(c => c.name === '雷撃魔弾');
+        if (hasRaigeki) {
+            debuffArea.innerHTML += `
+                <div style="background-color: rgba(255, 215, 0, 0.18); border-left: 4px solid #ffd54f; padding: 5px; font-size: 0.8rem; color: #fff3cd; border-radius: 3px; margin-top: 5px;">
+                    <strong>⚡ 雷撃魔弾効果発動中！</strong><br>
+                    ダメージを与えた対象のイニシアチブが <b>-2</b> されています。
+                </div>
+            `;
+        }
         
         const fukatsuCount = player.deck.discard.filter(c => c.name === '賦活の秘薬').length;
         if (fukatsuCount > 0) {
@@ -5678,6 +5768,10 @@ function openCardModal(card, index, isPassive = false, isCombo = false, isPsycho
                     els.btnTriggerPassive.classList.remove('hidden');
 } else if (card.name === '金の加護') {
                     els.btnTriggerPassive.innerText = '効果を発動';
+                    els.btnTriggerPassive.classList.remove('hidden');
+                } else if (card.name === '千里眼') {
+                    els.btnTriggerPassive.innerText = '効果を発動（山札から1枚サーチ）';
+                    els.btnTriggerPassive.disabled = false;
                     els.btnTriggerPassive.classList.remove('hidden');
                 } else if (card.name === 'エレメンタラー') {
                     els.btnTriggerPassive.innerText = '効果を発動（対象ユニットの攻防＋2）';
