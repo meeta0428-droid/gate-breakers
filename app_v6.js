@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=453';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=453';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=454';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=454';
 
 let cardPool = [];
 let player = null;
@@ -1905,7 +1905,7 @@ function setupEvents() {
                 halberdDiv.style.border = '1px solid #ffcc00';
                 halberdDiv.style.borderRadius = '5px';
                 halberdDiv.innerHTML = `<h3 style="color:#ffcc00; margin-top:0; margin-bottom:10px; font-size:1rem;">【ハルバード】追加効果</h3>
-                                        <p style="font-size:0.8rem; margin-bottom:10px;">手札を捨札にして追加ダメージ（1枚につき＋3）</p>`;
+                                        <p style="font-size:0.8rem; margin-bottom:10px;">手札を捨札にして追加ダメージ（1枚につき＋3＋移動したカードの強度）</p>`;
                 
                 const handListDiv = document.createElement('div');
                 handListDiv.style.maxHeight = '100px';
@@ -1916,7 +1916,7 @@ function setupEvents() {
                 if (player.deck.hand.length === 0) {
                     handListDiv.innerHTML = '<span style="color:#aaa; font-size:0.8rem;">現在、捨札にできる手札はありません。</span>';
                 } else {
-                    player.deck.hand.forEach((c) => {
+                    player.deck.hand.forEach((c, hIdx) => {
                         const label = document.createElement('label');
                         label.style.display = 'block';
                         label.style.fontSize = '0.9rem';
@@ -1925,10 +1925,11 @@ function setupEvents() {
                         const cb = document.createElement('input');
                         cb.type = 'checkbox';
                         cb.className = 'halberd-hand-cb';
-                        cb.dataset.idx = player.deck.hand.indexOf(c);
+                        cb.dataset.idx = hIdx;
                         
+                        const strVal = c.strength || 0;
                         label.appendChild(cb);
-                        label.appendChild(document.createTextNode(' ' + c.name));
+                        label.appendChild(document.createTextNode(` ${c.name}（強度+${strVal} → ダメージ+${3 + strVal}）`));
                         handListDiv.appendChild(label);
                     });
                 }
@@ -2189,13 +2190,17 @@ function setupEvents() {
             // ハルバードの処理 (インデックスがずれないよう降順処理)
             const halberdChecks = els.attackConfirmList.querySelectorAll('.halberd-hand-cb:checked');
             if (halberdChecks.length > 0) {
-                const idxsToRemove = Array.from(halberdChecks).map(cb => parseInt(cb.dataset.idx)).sort((a,b) => b-a);
+                const idxsToRemove = Array.from(halberdChecks).map(cb => parseInt(cb.dataset.idx, 10)).sort((a,b) => b-a);
+                let movedStrengthSum = 0;
                 idxsToRemove.forEach(idx => {
                     const card = player.deck.hand.splice(idx, 1)[0];
+                    if (!card) return;
+                    const strVal = card.strength || 0;
+                    movedStrengthSum += strVal;
                     player.deck.discard.push(card);
-                    logMsg(`【ハルバード】追加効果により手札の「${card.name}」を捨札にした！`);
+                    logMsg(`【ハルバード】追加効果により手札の「${card.name}」（強度+${strVal}）を捨札にした！（＋${3 + strVal}）`);
                 });
-                halberdBonus = idxsToRemove.length * 3;
+                halberdBonus = (idxsToRemove.length * 3) + movedStrengthSum;
             }
 
             const gatlingChecks = els.attackConfirmList.querySelectorAll('.gatling-discard-cb:checked');
