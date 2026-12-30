@@ -692,18 +692,6 @@ export const cardEffects = {
             return {};
         }
     },
-    // 反射攻撃：リアクションを使用されたときにダメージ＋3（汎用処理による常時加算を防ぎ、攻撃確認モーダルで適用）
-    "反射攻撃": {
-        onAttack: (context) => {
-            if (context.isPreview && !context.enemyNoReact && context.totalDmg > 0 && !context._hanshaHintShown) {
-                if (context.logMsg) {
-                    context.logMsg(`・【パッシブ】反射攻撃：相手がリアクションを使用した場合、確定画面のチェックでダメージ＋3されます。`);
-                }
-                return { _hanshaHintShown: true };
-            }
-            return {};
-        }
-    },
     // 雷撃魔弾：持続イニシアチブ低下の案内をログに出力
     "雷撃魔弾": {
         onAttack: (context) => {

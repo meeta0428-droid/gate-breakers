@@ -1,4 +1,4 @@
-import { cardEffects } from "./card_effects_v5.js?v=452";
+import { cardEffects } from "./card_effects_v5.js?v=453";
 
 export class Card {
     constructor(data) {
@@ -349,6 +349,12 @@ export function calculateDefenseFromCards(cards, player) {
         if (card.name === 'ドリフトヴェイド') {
             // リアクションモーダルで事前計算された軽減値を使用
             const def = card._driftDef || 3;
+            total += def;
+            continue;
+        }
+        if (card.name === 'インターセプト') {
+            // リアクションモーダルで選択した魔弾のダメージ分を軽減
+            const def = card._interceptDef || 0;
             total += def;
             continue;
         }

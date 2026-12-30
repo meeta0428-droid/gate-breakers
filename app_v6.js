@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=452';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=452';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=453';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=453';
 
 let cardPool = [];
 let player = null;
@@ -1523,7 +1523,7 @@ function setupEvents() {
     
     // 攻撃実行
     
-    const doAttackProcess = (isPreview = false, gatlingBonus = 0, halberdBonus = 0, reflectBonus = 0) => {
+    const doAttackProcess = (isPreview = false, gatlingBonus = 0, halberdBonus = 0) => {
         let hasAttackingSummons = player.deck.summons.some(s => s.stance === 'attack' || s.stance === 'both');
         
         // setCards は preview 時にも分離し、final 時にも分離する。
@@ -1803,10 +1803,6 @@ function setupEvents() {
             totalDmg += halberdBonus;
             manualLog += `<br><span style="color:#ffcc00; font-weight:bold;">（ハルバードの追加効果！ 手札から捨札へ移動によりダメージ ＋${halberdBonus}）</span>`;
         }
-        if (reflectBonus > 0) {
-            totalDmg += reflectBonus;
-            manualLog += `<br><span style="color:#ffcc00; font-weight:bold;">（反射攻撃の追加効果！ リアクション使用によりダメージ ＋${reflectBonus}）</span>`;
-        }
         if (manualDmgBonus !== 0) {
             totalDmg += manualDmgBonus;
             const sign = manualDmgBonus > 0 ? '＋' : '';
@@ -1939,34 +1935,6 @@ function setupEvents() {
                 
                 halberdDiv.appendChild(handListDiv);
                 els.attackConfirmList.appendChild(halberdDiv);
-            }
-
-            // 反射攻撃の追加UI（相手がリアクションを使用した場合にチェック）
-            const reflectCount = player.deck.passives.filter(p => p.name === '反射攻撃' && !p.isDisabled).length;
-            if (reflectCount > 0) {
-                const reflectDiv = document.createElement('div');
-                reflectDiv.style.marginTop = '15px';
-                reflectDiv.style.padding = '10px';
-                reflectDiv.style.border = '1px solid #bb86fc';
-                reflectDiv.style.borderRadius = '5px';
-                reflectDiv.innerHTML = `<h3 style="color:#bb86fc; margin-top:0; margin-bottom:8px; font-size:1rem;">【反射攻撃】追加効果</h3>`;
-
-                const label = document.createElement('label');
-                label.style.display = 'flex';
-                label.style.alignItems = 'center';
-                label.style.gap = '8px';
-                label.style.fontSize = '0.9rem';
-                label.style.cursor = 'pointer';
-
-                const cb = document.createElement('input');
-                cb.type = 'checkbox';
-                cb.className = 'reflect-attack-cb';
-                cb.dataset.bonus = String(reflectCount * 3);
-
-                label.appendChild(cb);
-                label.appendChild(document.createTextNode(`相手がリアクションを使用した（ダメージ ＋${reflectCount * 3}）`));
-                reflectDiv.appendChild(label);
-                els.attackConfirmList.appendChild(reflectDiv);
             }
             
             els.attackConfirmModal.classList.remove('hidden');
@@ -2241,14 +2209,11 @@ function setupEvents() {
                 gatlingBonus = idxsToRemove.length * 3;
             }
 
-            const reflectCb = els.attackConfirmList.querySelector('.reflect-attack-cb:checked');
-            const reflectBonus = reflectCb ? parseInt(reflectCb.dataset.bonus || '0', 10) : 0;
-
             // 新しい currentCombo で final 処理を実行
             currentCombo = [...finalActiveCards, ...setCards];
             
             // 通常の攻撃処理（確定版）を呼び出す
-            doAttackProcess(false, gatlingBonus, halberdBonus, reflectBonus);
+            doAttackProcess(false, gatlingBonus, halberdBonus);
         });
     }
 
@@ -2316,6 +2281,62 @@ function setupEvents() {
                         logMsg(`【ドリフトヴェイド】基本軽減3 ＋ イニシアチブ差分${diff} ＝ 合計軽減 <b>${def}</b>`, 'important');
                     }
                     c._driftDef = def;
+                }
+
+                // インターセプト：手札の魔弾カードを選択して捨札へ移動し、そのダメージ分を軽減
+                if (c.name === 'インターセプト') {
+                    const bulletCandidates = player.deck.hand
+                        .map((hc, hi) => ({ card: hc, handIdx: hi }))
+                        .filter(entry => entry.card.effect.includes('弾丸') || entry.card.name.includes('魔弾'));
+
+                    if (bulletCandidates.length === 0) {
+                        c._interceptDef = 0;
+                        c._interceptBulletName = '';
+                        logMsg(`【インターセプト】手札に魔弾のカードがないため、軽減値は 0 です。`);
+                    } else {
+                        c._interceptDef = 0;
+                        c._interceptBulletName = '';
+                        const overlay = document.createElement('div');
+                        overlay.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); display:flex; justify-content:center; align-items:center; z-index:10050; padding:16px; box-sizing:border-box;';
+                        const box = document.createElement('div');
+                        box.style.cssText = 'background:#222; border:1px solid #66a3ff; border-radius:10px; padding:18px; width:100%; max-width:340px; text-align:center;';
+                        box.innerHTML = `<h3 style="color:#66a3ff; margin:0 0 8px 0; font-size:1.05rem;">【インターセプト】使用する魔弾を選択</h3>
+                                         <p style="color:#ccc; font-size:0.8rem; margin:0 0 12px 0;">選択した魔弾は捨札へ移動し、そのダメージ分を軽減します。</p>`;
+
+                        bulletCandidates.forEach(entry => {
+                            const bulletDmg = calculateDamageFromCards([entry.card], player);
+                            const btn = document.createElement('button');
+                            btn.className = 'btn btn-primary';
+                            btn.style.cssText = 'display:block; width:100%; padding:10px; margin-bottom:8px; font-size:0.9rem;';
+                            btn.innerText = `${entry.card.name}（軽減 ${bulletDmg}点）`;
+                            btn.addEventListener('click', () => {
+                                const curIdx = player.deck.hand.indexOf(entry.card);
+                                if (curIdx > -1) {
+                                    player.deck.hand.splice(curIdx, 1);
+                                    player.deck.discard.push(entry.card);
+                                }
+                                c._interceptDef = bulletDmg;
+                                c._interceptBulletName = entry.card.name;
+                                logMsg(`【インターセプト】手札の「${entry.card.name}」を捨札へ移動し、ダメージ軽減 <b>${bulletDmg}</b> 点を適用！`, 'important');
+                                if (overlay.parentNode) document.body.removeChild(overlay);
+                                updateUI();
+                                updateReactionModalUI();
+                            });
+                            box.appendChild(btn);
+                        });
+
+                        const cancelBtn = document.createElement('button');
+                        cancelBtn.className = 'btn btn-secondary';
+                        cancelBtn.style.cssText = 'display:block; width:100%; padding:8px; margin-top:4px; font-size:0.85rem;';
+                        cancelBtn.innerText = '魔弾を使用しない（軽減 0）';
+                        cancelBtn.addEventListener('click', () => {
+                            if (overlay.parentNode) document.body.removeChild(overlay);
+                        });
+                        box.appendChild(cancelBtn);
+
+                        overlay.appendChild(box);
+                        document.body.appendChild(overlay);
+                    }
                 }
 
                 if (c.name === '錬成壁') {
@@ -2488,6 +2509,13 @@ function setupEvents() {
                 const def = c._driftDef || 3;
                 detail = `（合計軽減 ${def}）`;
             }
+
+            if (c.name === 'インターセプト') {
+                const def = c._interceptDef || 0;
+                detail = c._interceptBulletName
+                    ? `（魔弾「${c._interceptBulletName}」消費・軽減 ${def}）`
+                    : `（軽減 ${def}）`;
+            }
             
             if (c.effect.includes('捨札と廃棄札の合計コストの半分ダメージを減少')) {
                 const d = player.deck.discard.reduce((sum, c) => sum + c.cost, 0);
@@ -2642,6 +2670,8 @@ function setupEvents() {
         currentCombo.forEach((card, idx) => {
             delete card.isSetReaction;
             delete card._addedToReaction;
+            delete card._interceptDef;
+            delete card._interceptBulletName;
 
             if (card._fromDiscard) {
                 const discardIdx = player.deck.discard.lastIndexOf(card);
