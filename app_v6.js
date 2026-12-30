@@ -1,4 +1,4 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=446';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=447';
 
 let cardPool = [];
 let player = null;
@@ -61,6 +61,7 @@ const els = {
     // Navigation
     btnDeckToChara: document.getElementById('btn-deck-to-chara'),
     btnBattleToChara: document.getElementById('btn-battle-to-chara'),
+    btnCopyHand: document.getElementById('btn-copy-hand'),
     btnShareStatus: document.getElementById('btn-share-status'),
     btnToggleMode: document.getElementById('btn-toggle-mode'),
     btnOpenDiscordModal: document.getElementById('btn-open-discord-modal'),
@@ -3232,6 +3233,48 @@ function setupEvents() {
         els.battleScreen.classList.add('hidden');
         showDeckBuilder();
     });
+
+    // 現在の手札のカード名をクリップボードにコピー
+    if (els.btnCopyHand) {
+        els.btnCopyHand.addEventListener('click', () => {
+            if (!player || !player.deck || player.deck.hand.length === 0) {
+                alert('現在、手札にカードがありません。');
+                return;
+            }
+            const handNamesText = player.deck.hand.map(c => c.name).join('\n');
+
+            const copyFallback = () => {
+                let copied = false;
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = handNamesText;
+                    ta.style.cssText = 'position:fixed; left:-9999px; top:-9999px;';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    ta.setSelectionRange(0, ta.value.length);
+                    copied = document.execCommand('copy');
+                    document.body.removeChild(ta);
+                } catch (e) {
+                    copied = false;
+                }
+                if (copied) {
+                    alert('現在の手札をクリップボードにコピーしました！\n\n' + handNamesText);
+                } else {
+                    alert('クリップボードへのコピーに失敗しました。以下の手札を手動でコピーしてください：\n\n' + handNamesText);
+                }
+            };
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(handNamesText).then(() => {
+                    alert('現在の手札をクリップボードにコピーしました！\n\n' + handNamesText);
+                }).catch(() => {
+                    copyFallback();
+                });
+            } else {
+                copyFallback();
+            }
+        });
+    }
 
     if (els.btnShareStatus) {
         els.btnShareStatus.addEventListener('click', () => {
