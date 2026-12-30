@@ -1,4 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=447';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=448';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=448';
 
 let cardPool = [];
 let player = null;
@@ -22,6 +23,7 @@ const els = {
     cardPoolList: document.getElementById('card-pool-list'),
     btnStartBattle: document.getElementById('btn-start-battle'),
     btnExportDeck: document.getElementById('btn-export-deck'),
+    btnExportCcfoliaZip: document.getElementById('btn-export-ccfolia-zip'),
     btnSaveDeck: document.getElementById('btn-save-deck'),
     btnLoadDeck: document.getElementById('btn-load-deck'),
 
@@ -1160,6 +1162,37 @@ function setupEvents() {
             box.querySelector('.exp-btn-cost').addEventListener('click', () => doExport(true));
             box.querySelector('.exp-btn-sel').addEventListener('click', () => doExport(false));
             box.querySelector('.exp-btn-cancel').addEventListener('click', () => document.body.removeChild(overlay));
+        });
+    }
+
+    // ココフォリア用ルームZIP出力ボタン
+    if (els.btnExportCcfoliaZip) {
+        els.btnExportCcfoliaZip.addEventListener('click', async () => {
+            if (selectedCardsForDeck.length === 0) {
+                alert('出力するカードがありません。先にデッキへカードを追加してください。');
+                return;
+            }
+            const originalText = els.btnExportCcfoliaZip.innerText;
+            els.btnExportCcfoliaZip.disabled = true;
+            els.btnExportCcfoliaZip.innerText = '生成中...';
+            try {
+                const deckName = (player && player.profile && player.profile.name) || (player && player.name) || 'deck';
+                const result = await exportDeckToCcfoliaZip(selectedCardsForDeck, deckName);
+                alert(
+                    `ココフォリア用ZIPを生成・ダウンロードしました！\n\n` +
+                    `・山札デッキ：${result.mountainCount}枚\n` +
+                    `・パッシブデッキ：${result.passiveCount}枚\n\n` +
+                    `【使い方】\n` +
+                    `ダウンロードした .zip ファイルを、ココフォリアのルーム画面へそのままドラッグ＆ドロップすると、山札とパッシブのカード束が追加されます。\n` +
+                    `公開したカードにマウスカーソルを合わせると、効果全文がポップアップ表示されます。`
+                );
+            } catch (err) {
+                console.error('CCFOLIA ZIP export error:', err);
+                alert('ココフォリア用ZIPの生成に失敗しました。\n' + (err && err.message ? err.message : String(err)));
+            } finally {
+                els.btnExportCcfoliaZip.disabled = false;
+                els.btnExportCcfoliaZip.innerText = originalText;
+            }
         });
     }
     els.btnCloseLoad.addEventListener('click', () => els.loadModal.classList.add('hidden'));
