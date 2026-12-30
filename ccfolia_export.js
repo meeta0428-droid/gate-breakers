@@ -209,10 +209,10 @@ function getCategoryTheme(category = '') {
     };
 }
 
-// カードオモテ面画像を生成（9:14比率 = 360x560）
+// カードオモテ面画像を生成（3:5比率 = 360x600、40x30プレイマットの width:3 / height:5 に完全一致）
 function renderCardFrontCanvas(card) {
     const W = 360;
-    const H = 560;
+    const H = 600;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -317,7 +317,7 @@ function renderCardFrontCanvas(card) {
 
     // 効果プレビュー領域（下部）
     const descY = 318;
-    const descH = 198;
+    const descH = 234;
     drawRoundRect(ctx, 26, descY, W - 52, descH, 12);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
     ctx.fill();
@@ -330,9 +330,9 @@ function renderCardFrontCanvas(card) {
     ctx.fillStyle = '#f0f0f0';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    const descWrapped = wrapTextLines(ctx, effectPlain, W - 80, 7);
+    const descWrapped = wrapTextLines(ctx, effectPlain, W - 80, 8);
     descWrapped.lines.forEach((line, idx) => {
-        ctx.fillText(line, 40, descY + 14 + idx * 25);
+        ctx.fillText(line, 40, descY + 14 + idx * 26);
     });
 
     // フッター注記（ジョブ名 & ホバー案内）
@@ -341,15 +341,15 @@ function renderCardFrontCanvas(card) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const jobLabel = card.job ? `[${card.job}] ` : '';
-    ctx.fillText(`${jobLabel}※ホバーで全文表示`, W / 2, H - 28);
+    ctx.fillText(`${jobLabel}※ホバーで全文表示`, W / 2, H - 26);
 
     return canvas;
 }
 
-// カードウラ面（デッキカバー）画像を生成（9:14比率 = 360x560）
+// カードウラ面（デッキカバー）画像を生成（3:5比率 = 360x600）
 function renderCardBackCanvas(subLabel = '山札') {
     const W = 360;
-    const H = 560;
+    const H = 600;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -381,25 +381,26 @@ function renderCardBackCanvas(subLabel = '山札') {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
     ctx.stroke();
 
-    // 中央のひし形紋章
+    // 中央のひし形紋章（ココフォリアの「○枚」表示が中央に収まるよう配置）
     ctx.save();
-    ctx.translate(W / 2, H / 2 - 20);
+    ctx.translate(W / 2, H / 2);
     ctx.rotate(Math.PI / 4);
     ctx.strokeStyle = isPassive ? 'rgba(212, 175, 55, 0.45)' : 'rgba(79, 195, 247, 0.45)';
     ctx.lineWidth = 4;
-    ctx.strokeRect(-75, -75, 150, 150);
-    ctx.strokeRect(-55, -55, 110, 110);
+    ctx.strokeRect(-72, -72, 144, 144);
+    ctx.strokeRect(-52, -52, 104, 104);
     ctx.restore();
 
+    // タイトルは上部寄りに配置して中央の「○枚」バッジと重ならないようにする
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 26px "Noto Sans JP", sans-serif';
-    ctx.fillText('ゲートブレイカーズ！', W / 2, H / 2 - 36);
+    ctx.font = '900 25px "Noto Sans JP", sans-serif';
+    ctx.fillText('ゲートブレイカーズ！', W / 2, 118);
 
     ctx.fillStyle = isPassive ? '#ffd54f' : '#81d4fa';
-    ctx.font = 'bold 16px "Noto Sans JP", sans-serif';
-    ctx.fillText('GATE BREAKERS', W / 2, H / 2);
+    ctx.font = 'bold 15px "Noto Sans JP", sans-serif';
+    ctx.fillText('GATE BREAKERS', W / 2, 152);
 
     // 下部ラベル（山札 / パッシブ）
     drawRoundRect(ctx, 70, H - 115, W - 140, 48, 12);
@@ -432,6 +433,9 @@ export async function exportDeckToCcfoliaZip(deckCards, playerName = 'deck') {
 
     const addImageCanvasToZip = async (canvas) => {
         const buffer = await canvasToJpegBuffer(canvas);
+        // iOS Safari でのCanvasメモリ上限対策として変換後すぐに解放
+        canvas.width = 0;
+        canvas.height = 0;
         const hash = await sha256Hex(buffer);
         const fileName = `${hash}.jpeg`;
         if (!resources[fileName]) {
@@ -475,12 +479,12 @@ export async function exportDeckToCcfoliaZip(deckCards, playerName = 'deck') {
             };
         }
         decks[generateCcfoliaId()] = {
-            x: -5,
-            y: -8,
+            x: -4,
+            y: -3,
             z: 99,
             zIndex: 1,
-            width: 9,
-            height: 14,
+            width: 3,
+            height: 5,
             locked: false,
             freezed: false,
             coverImageUrl: backFileName,
@@ -506,12 +510,12 @@ export async function exportDeckToCcfoliaZip(deckCards, playerName = 'deck') {
             };
         }
         decks[generateCcfoliaId()] = {
-            x: 6,
-            y: -8,
+            x: 1,
+            y: -3,
             z: 99,
             zIndex: 2,
-            width: 9,
-            height: 14,
+            width: 3,
+            height: 5,
             locked: false,
             freezed: false,
             coverImageUrl: passiveBackFileName,
@@ -576,6 +580,7 @@ export async function exportDeckToCcfoliaZip(deckCards, playerName = 'deck') {
 
     const zipBlob = await zip.generateAsync({
         type: 'blob',
+        mimeType: 'application/zip',
         compression: 'DEFLATE',
         compressionOptions: { level: 6 }
     });
@@ -587,7 +592,8 @@ export async function exportDeckToCcfoliaZip(deckCards, playerName = 'deck') {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    // iPhone Safariのダウンロード確認ダイアログ操作時間を考慮して長めに保持
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
 
     return {
         mountainCount: mountainCards.length,
