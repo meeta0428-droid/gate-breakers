@@ -158,6 +158,17 @@ function wrapTextLines(ctx, text, maxWidth, maxLines) {
 }
 
 function getCategoryTheme(category = '') {
+    // パッシブカードはオモテ面を黄色系にする
+    if (category.includes('パッシブ')) {
+        return {
+            bgTop: '#6e560a',
+            bgBottom: '#2e2204',
+            border: '#ffdf4d',
+            badgeBg: 'rgba(255, 223, 77, 0.25)',
+            badgeText: '#fff3b0',
+            accent: '#ffe066'
+        };
+    }
     if (category.includes('肉体')) {
         return {
             bgTop: '#4a181c',
