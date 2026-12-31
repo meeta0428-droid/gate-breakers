@@ -705,13 +705,13 @@ export const cardEffects = {
             return {};
         }
     },
-    // 治癒魔弾：ダメージ分のコスト合計まで山札へ戻す案内をログに出力
+    // 治癒魔弾：ダメージを与える代わりに、対象の捨札・廃棄札からダメージ分までの合計コストを山札へ戻す（コンボ不可・軽減不可・使用後廃棄）
     "治癒魔弾": {
         onAttack: (context) => {
             if (context.isPreview && !context._chiyuApplied) {
                 context._chiyuApplied = true;
                 if (context.logMsg) {
-                    context.logMsg(`【治癒魔弾】癒やしの魔弾！<br><span style="color:#66ff99; font-weight:bold;">※対象の捨札・廃棄札から、与えたダメージ分のコスト合計までを対象の山札へと戻してください。</span>`, 'important');
+                    context.logMsg(`【治癒魔弾】コンボ不可・軽減不可！<br><span style="color:#66ff99; font-weight:bold;">※ダメージを与える代わりに、対象の捨札・廃棄札からダメージ分までの合計コストを山札へと戻します。（使用後、このカードは廃棄札へ移動します）</span>`, 'important');
                 }
                 return { _chiyuApplied: true };
             }

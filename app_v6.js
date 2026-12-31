@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=454';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=454';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=455';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=455';
 
 let cardPool = [];
 let player = null;
@@ -1944,12 +1944,20 @@ function setupEvents() {
         }
 
         // --- 確定時 (isPreview === false) の処理 ---
-        originalLogMsg(finalMsg, 'important');
-        tempLogs.forEach(l => {
-            originalLogMsg(l.msg, l.type);
-        });
-        showDamagePopup(totalDmg);
-        enemyHp -= totalDmg;
+        const isChiyuBullet = currentCombo.some(c => c.name === '治癒魔弾');
+        if (isChiyuBullet) {
+            originalLogMsg(`使用カード:<br>${cardLogs}<br><span style="color:#66ff99; font-weight:bold;">【治癒魔弾】（コンボ不可・軽減不可）<br>ダメージ（${totalDmg}点）を与える代わりに、対象の捨札・廃棄札から合計コスト <b>${totalDmg}</b> までを対象の山札へと戻してください！</span>${manualLog}`, 'important');
+            tempLogs.forEach(l => {
+                originalLogMsg(l.msg, l.type);
+            });
+        } else {
+            originalLogMsg(finalMsg, 'important');
+            tempLogs.forEach(l => {
+                originalLogMsg(l.msg, l.type);
+            });
+            showDamagePopup(totalDmg);
+            enemyHp -= totalDmg;
+        }
         
         // 攻撃実行後、チェックボックスをリセット
         els.chkEnemyNoReact.checked = false;
@@ -1962,9 +1970,6 @@ function setupEvents() {
         if (totalDmg > 0) {
             if (currentCombo.some(c => c.name === 'サンダーボルト')) {
                 originalLogMsg(`【サンダーボルト】ダメージを与えた！<br><span style="color:#ffcc00; font-size:0.8rem;">対象の任意の手札一枚を選び、コストよりもこのダメージ（${totalDmg}）が高ければそのカードを捨札へと移動してください。</span>`, 'damage');
-            }
-            if (currentCombo.some(c => c.name === '治癒魔弾')) {
-                originalLogMsg(`【治癒魔弾】癒やしの魔弾！<br><span style="color:#66ff99; font-weight:bold;">※対象の捨札・廃棄札から、合計コスト <b>${totalDmg}</b> までを対象の山札へと戻してください。</span>`, 'important');
             }
         }
         
@@ -2020,7 +2025,7 @@ function setupEvents() {
                     return;
                 }
                 
-                if (/このカードは.*?廃棄札.*?移動する/.test(card.effect)) {
+                if (/このカードは.*?廃棄札.*?移動する/.test(card.effect) || card.effect.includes('このカードを廃棄札におく')) {
                     const discardIdx = player.deck.discard.lastIndexOf(card);
                     if (discardIdx > -1) {
                         player.deck.discard.splice(discardIdx, 1);
@@ -4775,9 +4780,19 @@ function canSummonCard(card, player) {
                 return;
             }
 
-            // 鈍重な鉄槌の制限チェック
-            if (currentCombo.some(c => c.name === '鈍重な鉄槌')) {
+            // 鈍重な鉄槌・コンボ不可カードの制限チェック
+            const activeComboCards = currentCombo.filter(c => !c.isSetReaction);
+            if (activeComboCards.some(c => c.name === '鈍重な鉄槌')) {
                 alert('「鈍重な鉄槌」が既にコンボに含まれているため、これ以上このコンボに自身のカードを繋ぐことはできません。');
+                return;
+            }
+            const existingNoCombo = activeComboCards.find(c => c.effect && c.effect.includes('コンボ不可'));
+            if (existingNoCombo) {
+                alert(`「${existingNoCombo.name}」はコンボ不可のため、他のカードを繋ぐことはできません。`);
+                return;
+            }
+            if (card.effect && card.effect.includes('コンボ不可') && activeComboCards.length > 0) {
+                alert(`「${card.name}」はコンボ不可のため、他のカードと組み合わせて使用できません。`);
                 return;
             }
             

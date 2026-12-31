@@ -1,4 +1,4 @@
-import { cardEffects } from "./card_effects_v5.js?v=453";
+import { cardEffects } from "./card_effects_v5.js?v=455";
 
 export class Card {
     constructor(data) {
@@ -510,7 +510,7 @@ export function executeCardEffects(cards, player, logMsg, isPreview = false) {
         }
         
         // 廃棄札へ移動する効果
-        if (card.effect.match(/このカードは.*?廃棄札[へに]移動する/) 
+        if ((card.effect.match(/このカードは.*?廃棄札[へに]移動する/) || card.effect.includes('このカードを廃棄札におく'))
             && !card.effect.match(/この効果を適用した場合/)
             && !card.effect.match(/効果を使用すると/)) {
             toVoid.add(idx);
