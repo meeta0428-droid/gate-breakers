@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=456';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=456';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=457';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=457';
 
 let cardPool = [];
 let player = null;
@@ -1251,8 +1251,9 @@ function setupEvents() {
                             const cardName = cardMatch[1].trim();
                             const cardData = cardPool.find(c => c.name === cardName);
                             if (cardData) {
-                                // 同名カードは3枚まで
-                                if (newDeck.filter(c => c.name === cardData.name).length >= 3) {
+                                const isOnePerDeck = (cardData.effect && (cardData.effect.includes('制限：デッキ1枚') || cardData.effect.includes('【制限：デッキ1枚') || cardData.effect.includes('◆ジョブカード')));
+                                const maxAllowed = isOnePerDeck ? 1 : 3;
+                                if (newDeck.filter(c => c.name === cardData.name).length >= maxAllowed) {
                                     overLimitSkipped.push(cardName);
                                 } else {
                                     newDeck.push({ ...cardData });
@@ -1298,7 +1299,7 @@ function setupEvents() {
                     
                     let msg = 'デッキの構築に成功しました！（' + newDeck.length + '枚のカードを読み込みました）';
                     if (overLimitSkipped.length > 0) {
-                        msg += '\n\n⚠ 同名カード3枚上限のため、以下は除外されました:\n' + [...new Set(overLimitSkipped)].join('\n');
+                        msg += '\n\n⚠ デッキ枚数制限（1枚制限または同名3枚上限）のため、以下は除外されました:\n' + [...new Set(overLimitSkipped)].join('\n');
                     }
                     if (notFound.length > 0) {
                         msg += '\n\n⚠ 以下のカードは見つかりませんでした:\n' + notFound.join('\n');
@@ -1344,10 +1345,21 @@ function setupEvents() {
             return;
         }
         
-        // 同名カード3枚制限のバリデーション
+        // 同名カード枚数制限（1枚制限・3枚制限）のバリデーション
         const cardCounts = {};
+        const onePerDeckNames = new Set();
         for (const c of selectedCardsForDeck) {
             cardCounts[c.name] = (cardCounts[c.name] || 0) + 1;
+            if (c.effect && (c.effect.includes('制限：デッキ1枚') || c.effect.includes('【制限：デッキ1枚') || c.effect.includes('◆ジョブカード'))) {
+                onePerDeckNames.add(c.name);
+            }
+        }
+        const overOneLimitNames = Object.entries(cardCounts)
+            .filter(([name, count]) => onePerDeckNames.has(name) && count > 1)
+            .map(([name, count]) => `${name} (${count}枚)`);
+        if (overOneLimitNames.length > 0) {
+            alert(`【制限】以下のカードはデッキに1枚までしか入れられません。\n減らしてください：\n${overOneLimitNames.join('\n')}`);
+            return;
         }
         const overLimitNames = Object.entries(cardCounts)
             .filter(([, count]) => count > 3)
@@ -3649,6 +3661,7 @@ function setupEvents() {
         };
 
         const checkRecoveryBonus = (card, isVoid) => {
+            if (card.isDisabled) return;
             const isDiscardOnly = card.effect.includes('捨札にある間') && card.effect.includes('持続');
             const isBattleLong = card.effect.includes('戦闘中持続する') && !card.effect.includes('捨札にある間');
             const isPassive = player.deck.passives.includes(card);

@@ -717,5 +717,24 @@ export const cardEffects = {
             }
             return {};
         }
+    },
+    // 『魔物』：能力値が0になった時にダメージ＋6（汎用パッシブ処理による常時加算を防ぐ）
+    "『魔物』": {
+        onAttack: (context) => {
+            if (!context.player || context.totalDmg <= 0) return {};
+            const hasZeroStat = [
+                context.player.stats.body,
+                context.player.stats.int,
+                context.player.stats.men
+            ].some(s => s.currentVal === 0);
+            if (hasZeroStat && !context._mamonoApplied) {
+                context._mamonoApplied = true;
+                if (context.logMsg) {
+                    context.logMsg(`・【パッシブ】『魔物』の効果！能力値が0になっているため、ダメージ ＋6！`, 'important');
+                }
+                return { totalDmg: context.totalDmg + 6, _mamonoApplied: true };
+            }
+            return {};
+        }
     }
 };
