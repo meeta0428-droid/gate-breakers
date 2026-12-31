@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=455';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=455';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=456';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=456';
 
 let cardPool = [];
 let player = null;
@@ -4286,17 +4286,17 @@ function setupEvents() {
                     window.dispatchEvent(new CustomEvent('requestRecoverCard', {
                         detail: {
                             title: "ファミリア：召喚ユニットを選択",
-                            desc: "山札から「召喚」カードを1枚選んでください。（※召喚コストには計算されません）",
+                            desc: "山札から「召喚」の効果を持つコスト3以下のカードを1枚選んでください。（※召喚コストに含まれません）",
                             playerObj: player,
                             source: 'mountain',
-                            filterFunc: (c) => c.category.includes('召喚') || c.effect.includes('召喚・攻') || c.effect.includes('召喚　攻') || c.effect.includes('召喚 攻'),
+                            filterFunc: (c) => c.cost <= 3 && (c.category.includes('召喚') || c.effect.includes('召喚・攻') || c.effect.includes('召喚　攻') || c.effect.includes('召喚 攻')),
                             onSelect: (selectedCard) => {
                                 const initStance = (selectedCard.effect.includes('攻撃行動を行わない') || selectedCard.name === 'セントリードローン') ? 'defend' : ((selectedCard.effect.includes('このユニットは1ターンの間に攻撃と防御を1回ずつ行うことができる') || selectedCard.effect.includes('このユニットは攻撃と防御を1回ずつ行うことができる')) ? 'both' : 'attack');
 
-                                // ファミリアで配置されたユニットは召喚コストに計算されない
+                                // ファミリアで配置されたユニットは召喚コストに含まれない
                                 player.deck.summons.push({ card: selectedCard, stance: initStance, isFamiliar: true });
                                 player.deck.shuffle(player.deck.mountain);
-                                logMsg(`【ファミリア】効果発動！山札から「${selectedCard.name}」を永続召喚しました！（※召喚コスト計算外）`, 'important');
+                                logMsg(`【ファミリア】効果発動！山札からコスト3以下の「${selectedCard.name}」を永続召喚しました！（※召喚コスト対象外）`, 'important');
                             }
                         }
                     }));
