@@ -467,25 +467,6 @@ function buildCharacterEntity(playerObj, deckCards, mountainCards, passiveCards,
         if (mMinus) initiative -= parseFullWidthInt(mMinus[1]);
     }
 
-    // 手札上限（基礎値 2+Lv ＋ パッシブ補正）
-    let maxHand = 2 + (playerObj.level || 1);
-    let ninjaApplied = false;
-    for (const card of passiveCards) {
-        if (!card || !card.effect) continue;
-        if (card.name === '忍者') {
-            if (!ninjaApplied) {
-                maxHand += 1;
-                ninjaApplied = true;
-            }
-            continue;
-        }
-        const hPlus = card.effect.match(/手札(?:上限)?\s*[＋\+]\s*([0-9０-９]+)/);
-        if (hPlus) maxHand += parseFullWidthInt(hPlus[1]);
-        const hMinus = card.effect.match(/手札(?:上限)?\s*[\-ー\-－]\s*([0-9０-９]+)/);
-        if (hMinus) maxHand -= parseFullWidthInt(hMinus[1]);
-    }
-
-    const totalCost = deckCards.reduce((sum, c) => sum + (c.cost || 0), 0);
     const memoLines = [];
     if (profile.gender || profile.age) {
         memoLines.push(`性別：${profile.gender || '-'} / 年齢：${profile.age || '-'}`);
@@ -505,15 +486,10 @@ function buildCharacterEntity(playerObj, deckCards, mountainCards, passiveCards,
         status: [
             { label: '肉体', value: bodyCur, max: bodyMax },
             { label: '知性', value: intCur, max: intMax },
-            { label: '精神', value: menCur, max: menMax },
-            { label: '山札', value: mountainCards.length, max: mountainCards.length },
-            { label: '手札', value: 0, max: Math.max(0, maxHand) },
-            { label: '捨札', value: 0, max: 0 },
-            { label: '廃棄札', value: 0, max: 0 }
+            { label: '精神', value: menCur, max: menMax }
         ],
         params: [
-            { label: 'Lv', value: String(playerObj.level || 1) },
-            { label: 'デッキコスト', value: `${totalCost}/${playerObj.deckCapacity || 30}` }
+            { label: '', value: '' }
         ],
         iconUrl: iconFileName || null,
         faces: [],

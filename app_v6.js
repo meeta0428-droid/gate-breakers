@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=458';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=458';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=459';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=459';
 
 let cardPool = [];
 let player = null;
