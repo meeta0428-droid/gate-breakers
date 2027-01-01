@@ -422,10 +422,129 @@ function buildCardMemo(card) {
     return `【${card.name}】\nカテゴリー：${card.category || ''}\nコスト：${card.cost ?? 0} / 強度：+${card.strength ?? 0}\n\n${effectPlain}`;
 }
 
-export async function exportDeckToCcfoliaZip(deckCards, playerName = 'deck') {
+// DataURL（data:image/png;base64,... 等）をバイナリとMIMEタイプへ変換
+function dataUrlToBinary(dataUrl) {
+    const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl || '');
+    if (!match) return null;
+    const mimeType = match[1].toLowerCase();
+    const b64 = match[2];
+    const binaryStr = atob(b64);
+    const bytes = new Uint8Array(binaryStr.length);
+    for (let i = 0; i < binaryStr.length; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+    }
+    let ext = 'png';
+    if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') ext = 'jpeg';
+    else if (mimeType === 'image/webp') ext = 'webp';
+    else if (mimeType === 'image/gif') ext = 'gif';
+    return { bytes, mimeType, ext };
+}
+
+function parseFullWidthInt(str) {
+    if (!str) return 0;
+    return parseInt(String(str).replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0)), 10) || 0;
+}
+
+// キャラクターコマ（testroom.zip の version 1.1.0 スキーマ準拠）を生成
+function buildCharacterEntity(playerObj, deckCards, mountainCards, passiveCards, iconFileName) {
+    const profile = playerObj.profile || {};
+    const charName = (profile.name && profile.name.trim()) || (playerObj.name && playerObj.name.trim()) || 'プレイヤー';
+
+    const bodyMax = playerObj.stats?.body?.maxVal ?? 1;
+    const bodyCur = playerObj.stats?.body?.currentVal ?? bodyMax;
+    const intMax = playerObj.stats?.int?.maxVal ?? 1;
+    const intCur = playerObj.stats?.int?.currentVal ?? intMax;
+    const menMax = playerObj.stats?.men?.maxVal ?? 1;
+    const menCur = playerObj.stats?.men?.currentVal ?? menMax;
+
+    // 初期イニシアチブ（基礎値＋パッシブ補正）
+    let initiative = bodyMax + intMax + menMax;
+    for (const card of passiveCards) {
+        if (!card || !card.effect) continue;
+        const mPlus = card.effect.match(/イニシアチブ\s*[＋\+]\s*([0-9０-９]+)/);
+        if (mPlus) initiative += parseFullWidthInt(mPlus[1]);
+        const mMinus = card.effect.match(/イニシアチブ\s*[\-ー\-－]\s*([0-9０-９]+)/);
+        if (mMinus) initiative -= parseFullWidthInt(mMinus[1]);
+    }
+
+    // 手札上限（基礎値 2+Lv ＋ パッシブ補正）
+    let maxHand = 2 + (playerObj.level || 1);
+    let ninjaApplied = false;
+    for (const card of passiveCards) {
+        if (!card || !card.effect) continue;
+        if (card.name === '忍者') {
+            if (!ninjaApplied) {
+                maxHand += 1;
+                ninjaApplied = true;
+            }
+            continue;
+        }
+        const hPlus = card.effect.match(/手札(?:上限)?\s*[＋\+]\s*([0-9０-９]+)/);
+        if (hPlus) maxHand += parseFullWidthInt(hPlus[1]);
+        const hMinus = card.effect.match(/手札(?:上限)?\s*[\-ー\-－]\s*([0-9０-９]+)/);
+        if (hMinus) maxHand -= parseFullWidthInt(hMinus[1]);
+    }
+
+    const totalCost = deckCards.reduce((sum, c) => sum + (c.cost || 0), 0);
+    const memoLines = [];
+    if (profile.gender || profile.age) {
+        memoLines.push(`性別：${profile.gender || '-'} / 年齢：${profile.age || '-'}`);
+    }
+    if (profile.appearance) memoLines.push(`外見：${profile.appearance}`);
+    if (profile.memo) memoLines.push(profile.memo);
+    if (passiveCards.length > 0) {
+        memoLines.push(`【パッシブ】${passiveCards.map(c => c.name).join(' / ')}`);
+    }
+
+    return {
+        name: charName,
+        playerName: '',
+        memo: memoLines.join('\n'),
+        initiative,
+        externalUrl: '',
+        status: [
+            { label: '肉体', value: bodyCur, max: bodyMax },
+            { label: '知性', value: intCur, max: intMax },
+            { label: '精神', value: menCur, max: menMax },
+            { label: '山札', value: mountainCards.length, max: mountainCards.length },
+            { label: '手札', value: 0, max: Math.max(0, maxHand) },
+            { label: '捨札', value: 0, max: 0 },
+            { label: '廃棄札', value: 0, max: 0 }
+        ],
+        params: [
+            { label: 'Lv', value: String(playerObj.level || 1) },
+            { label: 'デッキコスト', value: `${totalCost}/${playerObj.deckCapacity || 30}` }
+        ],
+        iconUrl: iconFileName || null,
+        faces: [],
+        x: -9,
+        y: -3,
+        z: 0,
+        angle: 0,
+        width: 4,
+        height: 4,
+        active: true,
+        secret: false,
+        invisible: false,
+        hideStatus: false,
+        color: '#888888',
+        roomId: null,
+        commands: '',
+        speaking: false,
+        diceSkin: {},
+        order: 1
+    };
+}
+
+export async function exportDeckToCcfoliaZip(deckCards, playerOrName = 'deck') {
     if (typeof JSZip === 'undefined') {
         throw new Error('ZIP生成ライブラリ(JSZip)の読み込みに失敗しました。ページを再読み込みしてください。');
     }
+
+    const playerObj = (playerOrName && typeof playerOrName === 'object') ? playerOrName : null;
+    const playerName = playerObj
+        ? ((playerObj.profile && playerObj.profile.name) || playerObj.name || 'deck')
+        : (playerOrName || 'deck');
 
     const zip = new JSZip();
     const resources = {};
@@ -445,6 +564,16 @@ export async function exportDeckToCcfoliaZip(deckCards, playerName = 'deck') {
         return fileName;
     };
 
+    const addBinaryImageToZip = async (bytes, mimeType, ext) => {
+        const hash = await sha256Hex(bytes);
+        const fileName = `${hash}.${ext}`;
+        if (!resources[fileName]) {
+            zip.file(fileName, bytes);
+            resources[fileName] = { type: mimeType };
+        }
+        return fileName;
+    };
+
     const getCardFrontFileName = async (card) => {
         const cacheKey = `${card.name}|${card.category}|${card.cost}|${card.strength}|${card.effect}`;
         if (frontImageCache.has(cacheKey)) {
@@ -460,6 +589,30 @@ export async function exportDeckToCcfoliaZip(deckCards, playerName = 'deck') {
     const mountainCards = deckCards.filter(c => !c.category || !c.category.includes('パッシブ'));
 
     const decks = {};
+    const characters = {};
+    let hasCharacter = false;
+    let hasIcon = false;
+
+    // キャラクターコマの同梱（playerオブジェクトが渡された場合）
+    if (playerObj) {
+        let iconFileName = null;
+        const iconDataUrl = playerObj.profile && playerObj.profile.iconDataUrl;
+        if (iconDataUrl) {
+            const parsed = dataUrlToBinary(iconDataUrl);
+            if (parsed) {
+                iconFileName = await addBinaryImageToZip(parsed.bytes, parsed.mimeType, parsed.ext);
+                hasIcon = true;
+            }
+        }
+        characters[generateCcfoliaId()] = buildCharacterEntity(
+            playerObj,
+            deckCards,
+            mountainCards,
+            passiveCards,
+            iconFileName
+        );
+        hasCharacter = true;
+    }
 
     // 山札（パッシブ以外のカード）
     if (mountainCards.length > 0) {
@@ -562,7 +715,7 @@ export async function exportDeckToCcfoliaZip(deckCards, playerName = 'deck') {
             items: {},
             decks,
             notes: {},
-            characters: {},
+            characters,
             effects: {},
             scenes: {},
             savedatas: {},
@@ -597,6 +750,8 @@ export async function exportDeckToCcfoliaZip(deckCards, playerName = 'deck') {
 
     return {
         mountainCount: mountainCards.length,
-        passiveCount: passiveCards.length
+        passiveCount: passiveCards.length,
+        hasCharacter,
+        hasIcon
     };
 }

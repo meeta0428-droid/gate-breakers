@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=457';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=457';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=458';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=458';
 
 let cardPool = [];
 let player = null;
@@ -657,7 +657,14 @@ function saveDeckToSlot(slotIndex, deckName) {
         },
         profile: player.profile || {}
     };
-    localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
+    try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
+        return true;
+    } catch (e) {
+        console.error('Failed to save deck:', e);
+        alert('保存に失敗しました（ブラウザの保存容量上限に達した可能性があります）。\nキャラクター画像を削除するか、不要なスロットを整理してから再度お試しください。');
+        return false;
+    }
 }
 
 function loadDeckFromSlot(slotIndex) {
@@ -665,7 +672,7 @@ function loadDeckFromSlot(slotIndex) {
     const slot = saved[slotIndex];
     if (!slot || !slot.cards || slot.cards.length === 0) return false;
     
-    player.name = slot.name || `スロット${slotIndex}`;
+    player.name = (slot.profile && slot.profile.name) || slot.name || `スロット${slotIndex}`;
     selectedCardsForDeck = [];
     for (const name of slot.cards) {
         let cardName = name;
@@ -730,9 +737,10 @@ function openSaveModal() {
             if (slot && !confirm(`スロット${i} を上書きしますか？`)) return;
             const deckName = prompt('保存するデータに名前をつけてください:', slot ? (slot.name || `スロット${i}`) : `デッキ${i}`);
             if (deckName === null) return; // キャンセル
-            saveDeckToSlot(i, deckName);
-            alert(`「${deckName || `スロット${i}`}」を保存しました！`);
-            els.saveModal.classList.add('hidden');
+            if (saveDeckToSlot(i, deckName)) {
+                alert(`「${deckName || `スロット${i}`}」を保存しました！`);
+                els.saveModal.classList.add('hidden');
+            }
         });
         els.saveSlotList.appendChild(item);
     }
@@ -1046,10 +1054,91 @@ function setupEvents() {
     const btnCharaProfile = document.getElementById('btn-chara-profile');
     const profileModal = document.getElementById('profile-modal');
     if (btnCharaProfile && profileModal) {
+        let pendingProfileIconDataUrl = '';
+        const iconInput = document.getElementById('prof-icon-input');
+        const iconPreview = document.getElementById('prof-icon-preview');
+        const iconPlaceholder = document.getElementById('prof-icon-placeholder');
+        const btnClearIcon = document.getElementById('btn-clear-prof-icon');
+
+        const updateProfileIconPreview = (dataUrl) => {
+            if (!iconPreview || !iconPlaceholder) return;
+            if (dataUrl) {
+                iconPreview.src = dataUrl;
+                iconPreview.style.display = 'block';
+                iconPlaceholder.style.display = 'none';
+            } else {
+                iconPreview.removeAttribute('src');
+                iconPreview.style.display = 'none';
+                iconPlaceholder.style.display = 'inline';
+            }
+        };
+
+        // アップロード画像を長辺最大512pxへリサイズして保存用DataURLを生成（透過PNG維持、大容量時はJPEGフォールバック）
+        const resizeIconFileToDataUrl = (file) => new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxSide = 512;
+                    let targetW = img.width;
+                    let targetH = img.height;
+                    if (targetW > maxSide || targetH > maxSide) {
+                        const scale = maxSide / Math.max(targetW, targetH);
+                        targetW = Math.max(1, Math.round(targetW * scale));
+                        targetH = Math.max(1, Math.round(targetH * scale));
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = targetW;
+                    canvas.height = targetH;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+                    let dataUrl = canvas.toDataURL('image/png');
+                    // PNGが約400KBを超える場合（写真系等）はJPEGへ軽量化
+                    if (dataUrl.length > 550000) {
+                        dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    }
+                    canvas.width = 0;
+                    canvas.height = 0;
+                    resolve(dataUrl);
+                };
+                img.onerror = () => reject(new Error('画像の読み込みに失敗しました。'));
+                img.src = reader.result;
+            };
+            reader.onerror = () => reject(new Error('ファイルの読み込みに失敗しました。'));
+            reader.readAsDataURL(file);
+        });
+
+        if (iconInput) {
+            iconInput.addEventListener('change', async (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                try {
+                    pendingProfileIconDataUrl = await resizeIconFileToDataUrl(file);
+                    updateProfileIconPreview(pendingProfileIconDataUrl);
+                } catch (err) {
+                    console.error('Icon load error:', err);
+                    alert('画像の読み込みに失敗しました。別の画像ファイルをお試しください。');
+                }
+            });
+        }
+
+        if (btnClearIcon) {
+            btnClearIcon.addEventListener('click', () => {
+                pendingProfileIconDataUrl = '';
+                if (iconInput) iconInput.value = '';
+                updateProfileIconPreview('');
+            });
+        }
+
         btnCharaProfile.addEventListener('click', () => {
             if (!player.profile) player.profile = {};
             
             // Load current profile into inputs
+            pendingProfileIconDataUrl = player.profile.iconDataUrl || '';
+            if (iconInput) iconInput.value = '';
+            updateProfileIconPreview(pendingProfileIconDataUrl);
+
             document.getElementById('prof-name').value = player.profile.name || player.name || '';
             document.getElementById('prof-gender').value = player.profile.gender || '';
             document.getElementById('prof-age').value = player.profile.age || '';
@@ -1071,6 +1160,7 @@ function setupEvents() {
         document.getElementById('btn-save-profile').addEventListener('click', () => {
             if (!player.profile) player.profile = {};
             
+            player.profile.iconDataUrl = pendingProfileIconDataUrl;
             player.profile.name = document.getElementById('prof-name').value;
             player.name = player.profile.name; // player.nameにも反映
             player.profile.gender = document.getElementById('prof-gender').value;
@@ -1176,14 +1266,17 @@ function setupEvents() {
             els.btnExportCcfoliaZip.disabled = true;
             els.btnExportCcfoliaZip.innerText = '生成中...';
             try {
-                const deckName = (player && player.profile && player.profile.name) || (player && player.name) || 'deck';
-                const result = await exportDeckToCcfoliaZip(selectedCardsForDeck, deckName);
+                const result = await exportDeckToCcfoliaZip(selectedCardsForDeck, player);
+                const charInfo = result.hasCharacter
+                    ? `・キャラクターコマ：1体（画像${result.hasIcon ? 'あり' : 'なし'}）\n`
+                    : '';
                 alert(
                     `ココフォリア用ZIPを生成・ダウンロードしました！\n\n` +
+                    charInfo +
                     `・山札デッキ：${result.mountainCount}枚\n` +
                     `・パッシブデッキ：${result.passiveCount}枚\n\n` +
                     `【使い方】\n` +
-                    `ダウンロードした .zip ファイルを、ココフォリアのルーム画面へそのままドラッグ＆ドロップすると、山札とパッシブのカード束が追加されます。\n` +
+                    `ダウンロードした .zip ファイルを、ココフォリアのルーム画面へそのままドラッグ＆ドロップすると、キャラクターコマ・山札・パッシブがまとめて追加されます。\n` +
                     `公開したカードにマウスカーソルを合わせると、効果全文がポップアップ表示されます。`
                 );
             } catch (err) {
