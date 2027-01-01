@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=459';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=459';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=460';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=460';
 
 let cardPool = [];
 let player = null;
@@ -454,7 +454,7 @@ async function init() {
                     return; // Skip this card
                 }
                 const effect = card.effect || '';
-                if (effect.includes('制限：デッキ1枚') || effect.includes('【制限：デッキ1枚')) {
+                if (effect.includes('制限：デッキ1枚') || effect.includes('【制限：デッキ1枚') || effect.includes('デッキに1枚制限') || effect.includes('デッキに１枚制限')) {
                     if (selectedCardsForDeck.some(c => c.name === card.name)) {
                         skippedCount++;
                         return;
@@ -922,7 +922,7 @@ function renderCardPool() {
                 alert(`コストオーバーです！（上限: ${player.deckCapacity}）`);
                 return;
             }
-            if (card.effect.includes('制限：デッキ1枚') || card.effect.includes('【制限：デッキ1枚')) {
+            if (card.effect.includes('制限：デッキ1枚') || card.effect.includes('【制限：デッキ1枚') || card.effect.includes('デッキに1枚制限') || card.effect.includes('デッキに１枚制限')) {
                 if (selectedCardsForDeck.some(c => c.name === card.name)) {
                     alert(`「${card.name}」はデッキに1枚しか入れられません。`);
                     return;
@@ -1344,7 +1344,7 @@ function setupEvents() {
                             const cardName = cardMatch[1].trim();
                             const cardData = cardPool.find(c => c.name === cardName);
                             if (cardData) {
-                                const isOnePerDeck = (cardData.effect && (cardData.effect.includes('制限：デッキ1枚') || cardData.effect.includes('【制限：デッキ1枚') || cardData.effect.includes('◆ジョブカード')));
+                                const isOnePerDeck = (cardData.effect && (cardData.effect.includes('制限：デッキ1枚') || cardData.effect.includes('【制限：デッキ1枚') || cardData.effect.includes('デッキに1枚制限') || cardData.effect.includes('デッキに１枚制限') || cardData.effect.includes('◆ジョブカード')));
                                 const maxAllowed = isOnePerDeck ? 1 : 3;
                                 if (newDeck.filter(c => c.name === cardData.name).length >= maxAllowed) {
                                     overLimitSkipped.push(cardName);
@@ -1443,7 +1443,7 @@ function setupEvents() {
         const onePerDeckNames = new Set();
         for (const c of selectedCardsForDeck) {
             cardCounts[c.name] = (cardCounts[c.name] || 0) + 1;
-            if (c.effect && (c.effect.includes('制限：デッキ1枚') || c.effect.includes('【制限：デッキ1枚') || c.effect.includes('◆ジョブカード'))) {
+            if (c.effect && (c.effect.includes('制限：デッキ1枚') || c.effect.includes('【制限：デッキ1枚') || c.effect.includes('デッキに1枚制限') || c.effect.includes('デッキに１枚制限') || c.effect.includes('◆ジョブカード'))) {
                 onePerDeckNames.add(c.name);
             }
         }
@@ -4585,8 +4585,8 @@ function setupEvents() {
                                     initStance = 'both';
                                 }
                                 
-                                player.deck.summons.push({ card: selectedCard, stance: initStance });
-                                logMsg(`【『アポクリファ』効果発動】<br><span style="color:#00ffff; font-weight:bold;">データベースから「${selectedCard.name}」を指定して召喚した！</span>`, 'important');
+                                player.deck.summons.push({ card: selectedCard, stance: initStance, isApocrypha: true });
+                                logMsg(`【『アポクリファ』効果発動】<br><span style="color:#00ffff; font-weight:bold;">データベースから「${selectedCard.name}」（コスト:${selectedCard.cost}）を指定して召喚した！<br>※配置中、ダメージ＋${selectedCard.cost}・ダメージ軽減＋${selectedCard.cost}を得ます。</span>`, 'important');
                                 updateUI();
                             }
                         }
@@ -5432,7 +5432,7 @@ function updateUI() {
             sDiv.className = 'summon-card';
             sDiv.innerHTML = `
                 <div class="summon-card-header" style="cursor: pointer;">
-                    <span class="summon-card-name">${s.isFamiliar ? '<span style="color:#bb86fc; font-size:0.7rem;">[ファミリア]</span> ' : ''}${s.card.name}</span>
+                    <span class="summon-card-name">${s.isFamiliar ? '<span style="color:#bb86fc; font-size:0.7rem;">[ファミリア]</span> ' : ''}${s.isApocrypha ? '<span style="color:#00e5ff; font-size:0.7rem;">[アポクリファ]</span> ' : ''}${s.card.name}</span>
                     <span class="summon-card-stats">攻${atk}/防${def} (耐久${durability})</span>
                 </div>
                 <div class="summon-controls">

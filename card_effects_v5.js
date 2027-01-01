@@ -736,5 +736,37 @@ export const cardEffects = {
             }
             return {};
         }
+    },
+    // 『アポクリファ』：配置して指定した召喚カードのコストと同じダメージ＋とダメージ減少を得る
+    "『アポクリファ』": {
+        onAttack: (context) => {
+            if (!context.player || !context.player.deck || context.totalDmg <= 0) return {};
+            const targetSummons = context.player.deck.summons.filter(s => s.isApocrypha);
+            if (targetSummons.length === 0) return {};
+            const bonus = targetSummons.reduce((sum, s) => sum + (s.card.cost || 0), 0);
+            if (bonus > 0 && !context._apocryphaAtkApplied) {
+                const names = targetSummons.map(s => s.card.name).join('・');
+                if (context.logMsg) {
+                    context.logMsg(`・【パッシブ】『アポクリファ』の効果！指定召喚「${names}」のコスト分、ダメージ ＋${bonus}！`, 'important');
+                }
+                return { totalDmg: context.totalDmg + bonus, _apocryphaAtkApplied: true };
+            }
+            return {};
+        },
+        onBeforeDamageTaken: (context) => {
+            if (!context.player || !context.player.deck || context.pendingDamage <= 0) return {};
+            const targetSummons = context.player.deck.summons.filter(s => s.isApocrypha);
+            if (targetSummons.length === 0) return {};
+            const reduceVal = targetSummons.reduce((sum, s) => sum + (s.card.cost || 0), 0);
+            if (reduceVal > 0 && !context._apocryphaDefApplied) {
+                const names = targetSummons.map(s => s.card.name).join('・');
+                const finalDamage = Math.max(0, context.pendingDamage - reduceVal);
+                if (context.logMsg) {
+                    context.logMsg(`・【パッシブ】『アポクリファ』の効果！指定召喚「${names}」のコスト分、受けるダメージを ${reduceVal} 点軽減！`, 'important');
+                }
+                return { pendingDamage: finalDamage, _apocryphaDefApplied: true };
+            }
+            return {};
+        }
     }
 };

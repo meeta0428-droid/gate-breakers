@@ -1,4 +1,4 @@
-import { cardEffects } from "./card_effects_v5.js?v=457";
+import { cardEffects } from "./card_effects_v5.js?v=460";
 
 export class Card {
     constructor(data) {
