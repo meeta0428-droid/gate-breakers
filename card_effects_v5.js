@@ -793,5 +793,59 @@ export const cardEffects = {
             }
             return { pendingDamage: finalDamage };
         }
+    },
+    // 『邪毒の爪』：奇数/偶数指定の持続デバフ案内
+    "『邪毒の爪』": {
+        onAttack: (context) => {
+            if (!context._jadokuApplied) {
+                context._jadokuApplied = true;
+                if (context.logMsg) {
+                    context.logMsg(`【『邪毒の爪』】任意の対象の手札を指定し、奇数または偶数を宣言してください。<br><span style="color:#ffcc00; font-weight:bold;">※条件に合致すれば対象の行動終了時に任意の手札1枚を捨札へ移動します（捨札にある間持続）。</span>`, 'important');
+                }
+                return { _jadokuApplied: true };
+            }
+            return {};
+        }
+    },
+    // 『ポイズンファング』：召喚ユニット協力攻撃時に別で1ダメージ
+    "『ポイズンファング』": {
+        onAttack: (context) => {
+            if (!context.player || !context.player.deck || context._poisonFangApplied) return {};
+            const hasAttackingSummon = context.player.deck.summons.some(s => s.stance === 'attack' || s.stance === 'both');
+            if (hasAttackingSummon) {
+                context._poisonFangApplied = true;
+                if (context.logMsg) {
+                    context.logMsg(`【『ポイズンファング』】召喚ユニットとの協力攻撃！<br><span style="color:#ffcc00; font-weight:bold;">※対象に別で 1 ダメージを与えます！</span>`, 'important');
+                }
+                return { _poisonFangApplied: true };
+            }
+            return {};
+        }
+    },
+    // 『ブラッドチェーン』：回収コスト+1・捨札中全能力値+1の案内
+    "『ブラッドチェーン』": {
+        onAttack: (context) => {
+            if (!context._bloodChainApplied) {
+                context._bloodChainApplied = true;
+                if (context.logMsg) {
+                    context.logMsg(`【『ブラッドチェーン』】任意の対象の全ての回収コストを＋1します！<br><span style="color:#ff8a80; font-weight:bold;">※このカードが捨札にある間、自身の全ての能力値が＋1されます。</span>`, 'important');
+                }
+                return { _bloodChainApplied: true };
+            }
+            return {};
+        }
+    },
+    // 『オーバードライブ』：対象の手札1枚を山札へ移動
+    "『オーバードライブ』": {
+        onAttack: (context) => {
+            if (!context._overdriveApplied) {
+                context._overdriveApplied = true;
+                if (context.logMsg) {
+                    context.logMsg(`【『オーバードライブ』】<span style="color:#ffcc00; font-weight:bold;">任意の対象の手札を1枚選び、山札へと移動させてください。</span>`, 'important');
+                }
+                return { _overdriveApplied: true };
+            }
+            return {};
+        }
     }
 };

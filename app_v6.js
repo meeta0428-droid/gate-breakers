@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=461';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=461';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=462';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=462';
 
 let cardPool = [];
 let player = null;
@@ -1647,7 +1647,7 @@ function setupEvents() {
     
     // 攻撃実行
     
-    const doAttackProcess = (isPreview = false, gatlingBonus = 0, halberdBonus = 0) => {
+    const doAttackProcess = (isPreview = false, gatlingBonus = 0, halberdBonus = 0, extraCardBonus = 0, extraCardLog = '') => {
         let hasAttackingSummons = player.deck.summons.some(s => s.stance === 'attack' || s.stance === 'both');
         
         // setCards は preview 時にも分離し、final 時にも分離する。
@@ -1927,6 +1927,10 @@ function setupEvents() {
             totalDmg += halberdBonus;
             manualLog += `<br><span style="color:#ffcc00; font-weight:bold;">（ハルバードの追加効果！ 手札から捨札へ移動によりダメージ ＋${halberdBonus}）</span>`;
         }
+        if (extraCardBonus > 0) {
+            totalDmg += extraCardBonus;
+            manualLog += extraCardLog;
+        }
         if (manualDmgBonus !== 0) {
             totalDmg += manualDmgBonus;
             const sign = manualDmgBonus > 0 ? '＋' : '';
@@ -2060,6 +2064,76 @@ function setupEvents() {
                 
                 halberdDiv.appendChild(handListDiv);
                 els.attackConfirmList.appendChild(halberdDiv);
+            }
+
+            // 『バーンアウト』の追加UI（能力値を1点減少し、減った点数をダメージに上乗せ）
+            if (currentCombo.some(c => c.name === '『バーンアウト』')) {
+                const burnoutDiv = document.createElement('div');
+                burnoutDiv.style.marginTop = '15px';
+                burnoutDiv.style.padding = '10px';
+                burnoutDiv.style.border = '1px solid #ff7043';
+                burnoutDiv.style.borderRadius = '5px';
+                burnoutDiv.innerHTML = `<h3 style="color:#ff7043; margin-top:0; margin-bottom:8px; font-size:1rem;">【『バーンアウト』】追加効果</h3>
+                                        <p style="font-size:0.8rem; margin-bottom:8px;">能力値を1点減少すると、その能力値の減った点数（最大値−減少後現在値）をダメージに上乗せします。</p>`;
+                const statOpts = [
+                    { key: '', label: '能力値を減少させない（追加＋0）' },
+                    { key: 'body', label: `肉体（現在:${player.stats.body.currentVal}/${player.stats.body.maxVal} → 減少後上乗せ＋${player.stats.body.maxVal - Math.max(0, player.stats.body.currentVal - 1)}）`, disabled: player.stats.body.currentVal <= 0 },
+                    { key: 'int', label: `知性（現在:${player.stats.int.currentVal}/${player.stats.int.maxVal} → 減少後上乗せ＋${player.stats.int.maxVal - Math.max(0, player.stats.int.currentVal - 1)}）`, disabled: player.stats.int.currentVal <= 0 },
+                    { key: 'men', label: `精神（現在:${player.stats.men.currentVal}/${player.stats.men.maxVal} → 減少後上乗せ＋${player.stats.men.maxVal - Math.max(0, player.stats.men.currentVal - 1)}）`, disabled: player.stats.men.currentVal <= 0 }
+                ];
+                statOpts.forEach((opt, i) => {
+                    const label = document.createElement('label');
+                    label.style.display = 'block';
+                    label.style.fontSize = '0.85rem';
+                    label.style.marginBottom = '4px';
+                    if (opt.disabled) label.style.opacity = '0.45';
+                    const rb = document.createElement('input');
+                    rb.type = 'radio';
+                    rb.name = 'burnout-stat-radio';
+                    rb.value = opt.key;
+                    if (i === 0) rb.checked = true;
+                    if (opt.disabled) rb.disabled = true;
+                    label.appendChild(rb);
+                    label.appendChild(document.createTextNode(' ' + opt.label));
+                    burnoutDiv.appendChild(label);
+                });
+                els.attackConfirmList.appendChild(burnoutDiv);
+            }
+
+            // 『約束された呪い』の追加UI（捨札で持続効果を発揮するカードを廃棄してダメージ＋2×枚数）
+            if (currentCombo.some(c => c.name === '『約束された呪い』')) {
+                const curseDiv = document.createElement('div');
+                curseDiv.style.marginTop = '15px';
+                curseDiv.style.padding = '10px';
+                curseDiv.style.border = '1px solid #ba68c8';
+                curseDiv.style.borderRadius = '5px';
+                curseDiv.innerHTML = `<h3 style="color:#ba68c8; margin-top:0; margin-bottom:8px; font-size:1rem;">【『約束された呪い』】追加効果</h3>
+                                      <p style="font-size:0.8rem; margin-bottom:8px;">捨札にある持続効果カードを廃棄札へ移動するごとにダメージ＋2（リアクション不可）</p>`;
+                const listDiv = document.createElement('div');
+                listDiv.style.maxHeight = '100px';
+                listDiv.style.overflowY = 'auto';
+                listDiv.style.background = '#222';
+                listDiv.style.padding = '5px';
+                const persistDiscards = player.deck.discard.filter(c => !currentCombo.includes(c) && (c.effect.includes('捨札にある間') || c.effect.includes('捨て札にある間') || c.effect.includes('場にあるかぎり')));
+                if (persistDiscards.length === 0) {
+                    listDiv.innerHTML = '<span style="color:#aaa; font-size:0.8rem;">捨札に持続効果を持つカードはありません。</span>';
+                } else {
+                    persistDiscards.forEach((c) => {
+                        const label = document.createElement('label');
+                        label.style.display = 'block';
+                        label.style.fontSize = '0.9rem';
+                        label.style.marginBottom = '3px';
+                        const cb = document.createElement('input');
+                        cb.type = 'checkbox';
+                        cb.className = 'promised-curse-cb';
+                        cb.dataset.idx = player.deck.discard.indexOf(c);
+                        label.appendChild(cb);
+                        label.appendChild(document.createTextNode(' ' + c.name + '（廃棄で＋2）'));
+                        listDiv.appendChild(label);
+                    });
+                }
+                curseDiv.appendChild(listDiv);
+                els.attackConfirmList.appendChild(curseDiv);
             }
             
             els.attackConfirmModal.classList.remove('hidden');
@@ -2343,11 +2417,47 @@ function setupEvents() {
                 gatlingBonus = idxsToRemove.length * 3;
             }
 
+            let extraCardBonus = 0;
+            let extraCardLog = '';
+
+            // 『バーンアウト』の確定処理
+            const burnoutSelected = els.attackConfirmList.querySelector('input[name="burnout-stat-radio"]:checked');
+            if (burnoutSelected && burnoutSelected.value) {
+                const statKey = burnoutSelected.value;
+                const statObj = player.stats[statKey];
+                if (statObj && statObj.currentVal > 0) {
+                    statObj.currentVal--;
+                    const lostVal = Math.max(0, statObj.maxVal - statObj.currentVal);
+                    extraCardBonus += lostVal;
+                    extraCardLog += `<br><span style="color:#ff7043; font-weight:bold;">（『バーンアウト』追加効果！ ${statObj.name}を1減少し、欠損点数 ＋${lostVal} を上乗せ！）</span>`;
+                }
+            }
+
+            // 『約束された呪い』の確定処理
+            const curseChecks = els.attackConfirmList.querySelectorAll('.promised-curse-cb:checked');
+            if (curseChecks.length > 0) {
+                const idxsToVoid = Array.from(curseChecks).map(cb => parseInt(cb.dataset.idx, 10)).sort((a, b) => b - a);
+                let voidedCount = 0;
+                idxsToVoid.forEach(idx => {
+                    const card = player.deck.discard.splice(idx, 1)[0];
+                    if (card) {
+                        player.deck.void.push(card);
+                        voidedCount++;
+                        logMsg(`【『約束された呪い』】持続カード「${card.name}」を廃棄札へ移動した！`);
+                    }
+                });
+                if (voidedCount > 0) {
+                    const curseBonus = voidedCount * 2;
+                    extraCardBonus += curseBonus;
+                    extraCardLog += `<br><span style="color:#ba68c8; font-weight:bold;">（『約束された呪い』追加効果！ ${voidedCount}枚廃棄によりダメージ ＋${curseBonus}・リアクション不可）</span>`;
+                }
+            }
+
             // 新しい currentCombo で final 処理を実行
             currentCombo = [...finalActiveCards, ...setCards];
             
             // 通常の攻撃処理（確定版）を呼び出す
-            doAttackProcess(false, gatlingBonus, halberdBonus);
+            doAttackProcess(false, gatlingBonus, halberdBonus, extraCardBonus, extraCardLog);
         });
     }
 
@@ -2406,10 +2516,32 @@ function setupEvents() {
                         return;
                     }
                 }
+                // 『超強化』は『スティグマ』配置時のみ使用可能
+                if (c.name === '『超強化』') {
+                    const hasStigma = player.deck.passives.some(p => p.name === '『スティグマ』' && !p.isDisabled);
+                    if (!hasStigma) {
+                        alert('【使用不可】『超強化』は『スティグマ』を配置していない場合、使用できません。');
+                        return;
+                    }
+                }
+                // 『眠りの粉末』は場に召喚ユニットがいる間のみ使用可能
+                if (c.name === '『眠りの粉末』') {
+                    if (player.deck.summons.length === 0) {
+                        alert('【使用不可】『眠りの粉末』は場に召喚ユニットがいる間のみ使用可能です。');
+                        return;
+                    }
+                }
                 player.deck.hand.splice(item.originalIndex, 1);
                 player.deck.discard.push(c);
                 currentCombo.push(c);
                 logMsg(`「${c.name}」をリアクションとして場に出した！`);
+
+                if (c.name === '『戒めの鎖』') {
+                    logMsg(`【『戒めの鎖』】<span style="color:#ffcc00; font-weight:bold;">コスト3以下の対象のカードを使用できなくします（場/捨札にあるかぎり持続）。</span>`, 'important');
+                }
+                if (c.name === '『眠りの粉末』') {
+                    logMsg(`【『眠りの粉末』】<span style="color:#ffcc00; font-weight:bold;">対象の能力値を-2扱いします（※ダメージを受けるときの軽減には影響しません）。</span>`, 'important');
+                }
 
                 // ドリフトヴェイド：リアクション選択時に敵のイニシアチブを入力
                 if (c.name === 'ドリフトヴェイド') {
@@ -2662,6 +2794,10 @@ function setupEvents() {
             if (c.name === '『静かなる福音』') {
                 const voidCount = player.deck.void.length;
                 detail = `（廃棄札 ${voidCount}枚 × 2 ＝ 軽減 ${voidCount * 2}）`;
+            }
+
+            if (c.name === '『超強化』') {
+                detail = `（軽減 10 / 捨札中ダメージ＆軽減＋5）`;
             }
             
             if (c.effect.includes('捨札と廃棄札の合計コストの半分ダメージを減少')) {
@@ -4912,10 +5048,26 @@ function canSummonCard(card, player) {
                 return;
             }
 
-            // バトルモード時はリアクションカードの通常使用を禁止する（防御/被弾から使用する）
-            if (!isGeneralMode && card && card.category && card.category.includes('リアクション')) {
+            // バトルモード時はリアクションカードの通常使用を禁止する（防御/被弾から使用する。ただし『約束された呪い』は攻撃効果のため許可）
+            if (!isGeneralMode && card && card.category && card.category.includes('リアクション') && card.name !== '『約束された呪い』') {
                 alert('リアクションカードは通常使用できません。「防御/被弾」から使用してください。');
                 return;
+            }
+
+            // 配置必須パッシブのチェック（『アポクリファ』／『スティグマ』）
+            if (card && (card.name === '『邪毒の爪』' || card.name === '『約束された呪い』')) {
+                const hasApocrypha = player.deck.passives.some(p => p.name === '『アポクリファ』' && !p.isDisabled);
+                if (!hasApocrypha) {
+                    alert(`【使用不可】「${card.name}」は『アポクリファ』を配置していない場合、使用できません。`);
+                    return;
+                }
+            }
+            if (card && (card.name === '『バーンアウト』' || card.name === '『ブラッドチェーン』')) {
+                const hasStigma = player.deck.passives.some(p => p.name === '『スティグマ』' && !p.isDisabled);
+                if (!hasStigma) {
+                    alert(`【使用不可】「${card.name}」は『スティグマ』を配置していない場合、使用できません。`);
+                    return;
+                }
             }
 
             // 鈍重な鉄槌・コンボ不可カードの制限チェック
@@ -5817,6 +5969,40 @@ function updateUI() {
                 </div>
             `;
         }
+
+        if (player.deck.discard.some(c => c.name === '『邪毒の爪』')) {
+            debuffArea.innerHTML += `
+                <div style="background-color: rgba(156, 39, 176, 0.22); border-left: 4px solid #ce93d8; padding: 5px; font-size: 0.8rem; color: #f3e5f5; border-radius: 3px; margin-top: 5px;">
+                    <strong>☠️ 『邪毒の爪』発動中！</strong><br>
+                    奇数/偶数条件に合致すれば、対象の行動終了時に任意の手札1枚を捨札へ移動します。
+                </div>
+            `;
+        }
+        if (player.deck.discard.some(c => c.name === '『戒めの鎖』')) {
+            debuffArea.innerHTML += `
+                <div style="background-color: rgba(120, 144, 156, 0.25); border-left: 4px solid #b0bec5; padding: 5px; font-size: 0.8rem; color: #eceff1; border-radius: 3px; margin-top: 5px;">
+                    <strong>⛓️ 『戒めの鎖』発動中！</strong><br>
+                    対象のコスト3以下のカードを使用不可にしています。
+                </div>
+            `;
+        }
+        if (player.deck.discard.some(c => c.name === '『ブラッドチェーン』')) {
+            debuffArea.innerHTML += `
+                <div style="background-color: rgba(229, 57, 53, 0.22); border-left: 4px solid #ef5350; padding: 5px; font-size: 0.8rem; color: #ffcdd2; border-radius: 3px; margin-top: 5px;">
+                    <strong>🩸 『ブラッドチェーン』発動中！</strong><br>
+                    対象の回収コスト＋1 ／ 自身の全能力値＋1。
+                </div>
+            `;
+        }
+        const chokyokaDiscardCount = player.deck.discard.filter(c => c.name === '『超強化』').length;
+        if (chokyokaDiscardCount > 0 && player.deck.passives.some(p => p.name === '『スティグマ』' && !p.isDisabled)) {
+            debuffArea.innerHTML += `
+                <div style="background-color: rgba(255, 152, 0, 0.22); border-left: 4px solid #ffb74d; padding: 5px; font-size: 0.8rem; color: #ffe0b2; border-radius: 3px; margin-top: 5px;">
+                    <strong>🔥 『超強化』発動中！</strong><br>
+                    ダメージ ＋${chokyokaDiscardCount * 5} ／ ダメージ軽減 ＋${chokyokaDiscardCount * 5} が自動適用されています。
+                </div>
+            `;
+        }
         
         const fukatsuCount = player.deck.discard.filter(c => c.name === '賦活の秘薬').length;
         if (fukatsuCount > 0) {
@@ -6000,7 +6186,7 @@ function openCardModal(card, index, isPassive = false, isCombo = false, isPsycho
             const btnVoid = document.getElementById('btn-void-card');
             if (btnVoid) btnVoid.classList.remove('hidden');
             const isReactionCard = card.category && card.category.includes('リアクション');
-            if (!isGeneralMode && isReactionCard) {
+            if (!isGeneralMode && isReactionCard && card.name !== '『約束された呪い』') {
                 els.btnUseCard.innerText = 'リアクション専用（防御/被弾から使用）';
                 els.btnUseCard.disabled = true;
                 els.btnUseCard.style.opacity = '0.5';

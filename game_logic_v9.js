@@ -1,4 +1,4 @@
-import { cardEffects } from "./card_effects_v5.js?v=461";
+import { cardEffects } from "./card_effects_v5.js?v=462";
 
 export class Card {
     constructor(data) {
@@ -366,6 +366,14 @@ export function calculateDefenseFromCards(cards, player) {
             }
             continue;
         }
+        if (card.name === '『超強化』' && player && player.deck) {
+            // 『スティグマ』配置時のみ、ダメージ-10
+            const hasStigma = player.deck.passives.some(p => p.name === '『スティグマ』' && !p.isDisabled);
+            if (hasStigma) {
+                total += 10;
+            }
+            continue;
+        }
         const match1 = card.effect.match(/(\d+)点軽減/) || card.effect.match(/ダメージを([0-9０-９]+)軽減/);
         if (match1) {
             const valStr = match1[1].replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
@@ -603,8 +611,37 @@ export function triggerHook(hookName, context, activeCards) {
         // (必要に応じて追加)
     }
     
+    if (hookName === 'onAttack' && currentContext.player && currentContext.player.deck && currentContext.totalDmg > 0) {
+        const hasStigma = currentContext.player.deck.passives.some(p => p.name === '『スティグマ』' && !p.isDisabled);
+        if (hasStigma) {
+            const comboSet = new Set(currentContext.currentCombo || []);
+            const chokyokaCount = currentContext.player.deck.discard.filter(c => c.name === '『超強化』' && !comboSet.has(c)).length;
+            if (chokyokaCount > 0) {
+                const bonus = chokyokaCount * 5;
+                currentContext.totalDmg += bonus;
+                if (currentContext.logMsg) {
+                    currentContext.logMsg(`・【『超強化』】捨札持続効果により、ダメージ ＋${bonus}！`, 'important');
+                }
+            }
+        }
+    }
+
     if (hookName === 'onAttack' && currentContext.player && !currentContext.isPreview) {
         currentContext.player._hasAttackedThisBattle = true;
+    }
+
+    if (hookName === 'onBeforeDamageTaken' && currentContext.player && currentContext.player.deck && currentContext.pendingDamage > 0) {
+        const hasStigma = currentContext.player.deck.passives.some(p => p.name === '『スティグマ』' && !p.isDisabled);
+        if (hasStigma) {
+            const chokyokaCount = currentContext.player.deck.discard.filter(c => c.name === '『超強化』').length;
+            if (chokyokaCount > 0) {
+                const reduce = chokyokaCount * 5;
+                currentContext.pendingDamage = Math.max(0, currentContext.pendingDamage - reduce);
+                if (currentContext.logMsg) {
+                    currentContext.logMsg(`・【『超強化』】捨札持続効果により、受けるダメージを ${reduce} 点軽減！`, 'important');
+                }
+            }
+        }
     }
     
 
