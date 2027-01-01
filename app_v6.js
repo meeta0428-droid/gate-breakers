@@ -1,5 +1,5 @@
-import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=460';
-import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=460';
+import { Character, calculateDamageFromCards, calculateDefenseFromCards, executeCardEffects, triggerHook } from './game_logic_v9.js?v=461';
+import { exportDeckToCcfoliaZip } from './ccfolia_export.js?v=461';
 
 let cardPool = [];
 let player = null;
@@ -616,6 +616,14 @@ function setupCharaEvents() {
 // デッキ構築画面のロジック
 // ---------------------------
 function showDeckBuilder() {
+    // 戦闘開始時に適用した『スティグマ』の能力値＋1補正を元に戻す（重複加算防止）
+    if (player && player._stigmaApplied) {
+        for (const key of ['body', 'int', 'men']) {
+            player.stats[key].maxVal = Math.max(1, player.stats[key].maxVal - 1);
+            player.stats[key].currentVal = Math.min(player.stats[key].maxVal, Math.max(0, player.stats[key].currentVal - 1));
+        }
+        player._stigmaApplied = false;
+    }
     els.battleScreen.classList.add('hidden');
     els.deckBuilderScreen.classList.remove('hidden');
     
@@ -1490,6 +1498,17 @@ function setupEvents() {
         player._hasAttackedThisBattle = false;
         player._scrapRecycleCount = 0;
         player._ninjaInitialDrawDone = false;
+        player._stigmaApplied = false;
+
+        // 『スティグマ』効果：戦闘開始時に全能力値＋1（手札上限＋1は maxHandSize で自動適用）
+        if (player.deck.passives.some(p => p.name === '『スティグマ』' && !p.isDisabled)) {
+            for (const key of ['body', 'int', 'men']) {
+                player.stats[key].maxVal += 1;
+                player.stats[key].currentVal += 1;
+            }
+            player._stigmaApplied = true;
+            logMsg('【『スティグマ』】全ての能力値が＋1、手札上限が＋1されました！', 'important');
+        }
         
         logMsg('戦闘開始！パッシブカードは自動的に装備されました。', 'important');
         
@@ -2379,6 +2398,14 @@ function setupEvents() {
             cardDiv.innerHTML = `<strong>${item.card.name}</strong><br><small>コスト:${item.card.cost}</small>`;
             cardDiv.onclick = () => {
                 const c = player.deck.hand[item.originalIndex];
+                // 『静かなる福音』は『アポクリファ』配置時のみ使用可能
+                if (c.name === '『静かなる福音』') {
+                    const hasApocrypha = player.deck.passives.some(p => p.name === '『アポクリファ』' && !p.isDisabled);
+                    if (!hasApocrypha) {
+                        alert('【使用不可】『静かなる福音』は『アポクリファ』を配置していない場合、使用できません。');
+                        return;
+                    }
+                }
                 player.deck.hand.splice(item.originalIndex, 1);
                 player.deck.discard.push(c);
                 currentCombo.push(c);
@@ -2630,6 +2657,11 @@ function setupEvents() {
                 detail = c._interceptBulletName
                     ? `（魔弾「${c._interceptBulletName}」消費・軽減 ${def}）`
                     : `（軽減 ${def}）`;
+            }
+
+            if (c.name === '『静かなる福音』') {
+                const voidCount = player.deck.void.length;
+                detail = `（廃棄札 ${voidCount}枚 × 2 ＝ 軽減 ${voidCount * 2}）`;
             }
             
             if (c.effect.includes('捨札と廃棄札の合計コストの半分ダメージを減少')) {

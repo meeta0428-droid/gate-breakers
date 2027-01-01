@@ -768,5 +768,30 @@ export const cardEffects = {
             }
             return {};
         }
+    },
+    // 『アドバンスドワン』：「スティグマ」配置時のみ有効。あらゆるダメージ4点軽減、この効果で0点になったら山札から1枚ドロー
+    "『アドバンスドワン』": {
+        onBeforeDamageTaken: (context) => {
+            if (!context.player || !context.player.deck || context.pendingDamage <= 0) return {};
+            const hasStigma = context.player.deck.passives.some(p => p.name === '『スティグマ』' && !p.isDisabled);
+            if (!hasStigma) {
+                if (context.logMsg) {
+                    context.logMsg(`・【パッシブ】『アドバンスドワン』は『スティグマ』が配置されていないため発動しませんでした。`);
+                }
+                return {};
+            }
+            const before = context.pendingDamage;
+            const finalDamage = Math.max(0, before - 4);
+            if (context.logMsg) {
+                context.logMsg(`・【パッシブ】『アドバンスドワン』の効果！あらゆるダメージを 4 点軽減！（${before} → ${finalDamage}）`, 'important');
+            }
+            if (finalDamage === 0) {
+                const drawn = context.player.deck.draw(1);
+                if (drawn > 0 && context.logMsg) {
+                    context.logMsg(`・【パッシブ】『アドバンスドワン』の追加効果！ダメージを0点に抑えたため、山札から1枚手札に加えた！`, 'important');
+                }
+            }
+            return { pendingDamage: finalDamage };
+        }
     }
 };

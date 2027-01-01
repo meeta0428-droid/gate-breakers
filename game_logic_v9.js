@@ -1,4 +1,4 @@
-import { cardEffects } from "./card_effects_v5.js?v=460";
+import { cardEffects } from "./card_effects_v5.js?v=461";
 
 export class Card {
     constructor(data) {
@@ -356,6 +356,14 @@ export function calculateDefenseFromCards(cards, player) {
             // リアクションモーダルで選択した魔弾のダメージ分を軽減
             const def = card._interceptDef || 0;
             total += def;
+            continue;
+        }
+        if (card.name === '『静かなる福音』' && player && player.deck) {
+            // 『アポクリファ』配置時のみ、廃棄札×2点を軽減
+            const hasApocrypha = player.deck.passives.some(p => p.name === '『アポクリファ』' && !p.isDisabled);
+            if (hasApocrypha) {
+                total += player.deck.void.length * 2;
+            }
             continue;
         }
         const match1 = card.effect.match(/(\d+)点軽減/) || card.effect.match(/ダメージを([0-9０-９]+)軽減/);
